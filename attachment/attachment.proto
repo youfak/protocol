@@ -40,8 +40,12 @@ option go_package = "github.com/openimsdk/protocol/attachment";
 // is deleted. The reference is therefore visible, and it is kept to the
 // minimum. Everything that can be derived from a field that already exists is
 // not repeated here: the conversation, the sender and the sequence number
-// come from the enclosing message, and the attachment lifecycle is derived
-// from the message lifecycle rather than duplicated in the descriptor.
+// come from the enclosing message, and the MESSAGE lifetime stays in
+// `lifecycle.MessageExpiration.expiresAt`.
+//
+// The attachment does keep two of its own lifetimes, because they are not
+// derivable from the message: the server storage lifetime and the all-device
+// destruction deadline. See "Three independent lifetimes" below.
 //
 // # Authenticated binding
 //
@@ -60,6 +64,14 @@ option go_package = "github.com/openimsdk/protocol/attachment";
 // deliverable of the upload wiring, not of this protocol definition. Until
 // they exist, no client may upload an attachment.
 //
+// The lifetime fields of `AttachmentDescriptor` are server authoritative and
+// change over time, so they are not part of the container AAD: the container
+// is sealed before the server has assigned them, and an AAD that changed after
+// sealing could not be verified. They may only ever be read as authorization
+// and availability hints. They must never be used to derive key material, to
+// skip a container verification, or to make a client accept an object it
+// cannot authenticate.
+//
 // # No downgrade
 //
 // An E2EE conversation must use this upload protocol. A client must never
@@ -74,6 +86,27 @@ option go_package = "github.com/openimsdk/protocol/attachment";
 // changed, or the container was lost, the client must discard the container
 // and start a new one with a fresh key and a fresh nonce prefix: reusing a
 // key and a nonce prefix over different plaintext is a nonce reuse.
+//
+// # Three independent lifetimes
+//
+// An attachment has three lifetimes that must never be conflated:
+//
+//   1. the SERVER STORAGE lifetime, `storageExpiresAt`: after it the object is
+//      reclaimed from object storage and no new download is granted, while the
+//      chat message stays and an already downloaded local copy stays usable;
+//   2. the MESSAGE lifetime, `lifecycle.MessageExpiration.expiresAt`: the
+//      message destroys itself. It is NOT repeated here, because it already
+//      exists in the lifecycle module;
+//   3. the ALL-DEVICE DESTRUCTION deadline, `attachmentDestroyAt`: after it the
+//      server object and every client controlled copy must be destroyed.
+//
+// The client LOCAL RETENTION policy and the local availability are managed by
+// the client alone and are deliberately absent from this module: the server
+// must not learn what a user keeps on a device.
+//
+// A message that still references an attachment does not keep the object
+// forever: once the server storage lifetime passes, the remote object is
+// reclaimed even though the reference remains.
 //
 // This module is additive: no existing message, field number or enum value in
 // any other module is changed by it.
@@ -92,6 +125,70 @@ enum AttachmentContainerVersion {
   // `StreamBE32`) over ChaCha20-Poly1305, with a 16 byte header carrying the
   // magic "E2AT". See `e2ee-crypto-core/docs/attachment-format.md`.
   ATTACHMENT_CONTAINER_VERSION_E2AT_V1 = 1;
+}
+
+// Client-facing availability of the remote object.
+//
+// The server side lifecycle manager keeps a richer state machine (pending
+// upload, uploading, uploaded, bound, active, expired, delete pending,
+// deleting, deleted, delete failed, orphaned, retention blocked). Only this
+// small projection is exposed, because the operational states would tell a
+// client about the internals of the garbage collector without helping it.
+//
+// Values from 5 upwards are unassigned on purpose.
+enum AttachmentRemoteAvailability {
+  ATTACHMENT_REMOTE_AVAILABILITY_UNSPECIFIED = 0;
+  // The object can be downloaded, subject to the authorization checks.
+  ATTACHMENT_REMOTE_AVAILABILITY_AVAILABLE = 1;
+  // The server storage lifetime passed. The object is reclaimed or is being
+  // reclaimed, the message stays, and no new download is granted. An already
+  // downloaded local copy stays usable.
+  ATTACHMENT_REMOTE_AVAILABILITY_EXPIRED = 2;
+  // Access was revoked and the physical deletion has not finished. A download
+  // must already be refused.
+  ATTACHMENT_REMOTE_AVAILABILITY_PENDING_DELETION = 3;
+  // The all-device destruction deadline passed or a destruction was
+  // requested. Every client controlled copy must be destroyed as well.
+  ATTACHMENT_REMOTE_AVAILABILITY_DESTROYED = 4;
+}
+
+// How long the server keeps the object in object storage.
+//
+// The server clamps the request: a sender may shorten the lifetime, never
+// extend it beyond the group policy or the deployment maximum, and PERMANENT
+// only takes effect when no forced expiry policy applies.
+enum AttachmentStoragePolicy {
+  ATTACHMENT_STORAGE_POLICY_UNSPECIFIED = 0;
+  // Use the deployment or group default.
+  ATTACHMENT_STORAGE_POLICY_DEFAULT = 1;
+  // Follow the lifetime of the message that references the attachment.
+  ATTACHMENT_STORAGE_POLICY_FOLLOW_MESSAGE = 2;
+  // Use `requestedStorageTTLSeconds`.
+  ATTACHMENT_STORAGE_POLICY_FIXED_TTL = 3;
+  // Keep the object until the last reference is gone. It only takes effect
+  // when no forced expiry policy applies.
+  ATTACHMENT_STORAGE_POLICY_PERMANENT = 4;
+}
+
+// What happened to one attachment object.
+//
+// Values from 6 upwards are unassigned on purpose.
+enum AttachmentLifecycleEventKind {
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_UNSPECIFIED = 0;
+  // The object was bound to a message.
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_BOUND = 1;
+  // The server storage lifetime passed; the remote object is reclaimed and no
+  // new download is granted. A local copy stays usable.
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_STORAGE_EXPIRED = 2;
+  // The all-device destruction deadline passed, or a revoke, a deletion for
+  // both sides, a burn or a one-time media consumption requested it. Every
+  // client controlled copy must be destroyed.
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_DESTROY_REQUESTED = 3;
+  // The remote object is physically gone.
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETED = 4;
+  // A deletion could not be completed. This is an operational event; it must
+  // never be read as permission to keep downloading.
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED = 5;
 }
 
 // Role of one object inside a logical attachment.
@@ -151,6 +248,29 @@ message AttachmentDescriptor {
   // attachment, and the server must reject a reference that crosses
   // attachments or accounts.
   string derivedFromObjectID = 6;
+
+  // Unix milliseconds, server time. The end of the SERVER STORAGE lifetime:
+  // after it the object is reclaimed from object storage and no new download
+  // is granted, while the chat message stays and an already downloaded local
+  // copy stays usable.
+  //
+  // It is deliberately independent of the message lifetime, which lives in
+  // `lifecycle.MessageExpiration.expiresAt` and is not repeated here. A
+  // message that still references an attachment does not keep the object
+  // forever.
+  int64 storageExpiresAt = 7;
+
+  // Unix milliseconds, server time. The ALL-DEVICE DESTRUCTION deadline:
+  // after it the server object and every client controlled copy must be
+  // destroyed, and a local retention policy must not survive it.
+  //
+  // Zero means no attachment level destruction deadline; a revoke, a deletion
+  // for both sides, a burn and a one-time media consumption still destroy the
+  // attachment regardless of this field.
+  int64 attachmentDestroyAt = 8;
+
+  // Client-facing availability of the remote object.
+  AttachmentRemoteAvailability remoteAvailability = 9;
 }
 
 // Signed transfer parameters of an E2EE upload.
@@ -225,6 +345,16 @@ message InitiateE2EEUploadReq {
   string checksumAlgorithm = 8;
 
   string operationID = 9;
+
+  // Requested server storage lifetime. The server clamps it: a sender may
+  // shorten the lifetime, never extend it beyond the group policy or the
+  // deployment maximum, and PERMANENT only takes effect when no forced expiry
+  // policy applies.
+  AttachmentStoragePolicy storagePolicy = 10;
+
+  // Requested lifetime in seconds. It is only read when `storagePolicy` is
+  // FIXED_TTL. Zero means the deployment or group default.
+  int64 requestedStorageTTLSeconds = 11;
 }
 
 message InitiateE2EEUploadResp {
@@ -241,6 +371,10 @@ message InitiateE2EEUploadResp {
   // abandoned and the client must start a new upload rather than resume an
   // expired session.
   int64 expireTime = 5;
+
+  // Unix milliseconds, server time. The authoritative server storage lifetime
+  // after clamping. The client must use this value, not the requested one.
+  int64 storageExpiresAt = 6;
 }
 
 message SignE2EEUploadPartsReq {
@@ -276,6 +410,9 @@ message CompleteE2EEUploadResp {
   // Unix milliseconds, server time. No message references the object yet; it
   // is reclaimed when this passes, unless a message references it first.
   int64 unreferencedExpiresAt = 4;
+
+  // Unix milliseconds, server time. The authoritative server storage lifetime.
+  int64 storageExpiresAt = 5;
 }
 
 message AbortE2EEUploadReq {
@@ -312,6 +449,43 @@ message GetE2EEAttachmentURLResp {
   int64 ciphertextLength = 4;
 }
 
+// One attachment lifecycle event, delivered to the devices that may see the
+// object.
+//
+// It carries no key, no file name and no media property. A device that receives
+// DESTROY_REQUESTED must destroy its controlled local copy and must not keep a
+// copy that a local retention policy would otherwise preserve.
+message AttachmentLifecycleEvent {
+  string objectID = 1;
+  AttachmentLifecycleEventKind kind = 2;
+  // Unix milliseconds, server time.
+  int64 occurredAt = 3;
+  // Monotonic. A device must apply events in order and must never apply an
+  // older version over a newer one.
+  int64 lifecycleVersion = 4;
+  // The message the object was bound to, when it is known.
+  string conversationID = 5;
+  int64 seq = 6;
+}
+
+message ListAttachmentLifecycleEventsReq {
+  // Only events above this version are returned. Zero means from the
+  // beginning.
+  int64 sinceVersion = 1;
+  int32 limit = 2;
+  string operationID = 3;
+}
+
+message ListAttachmentLifecycleEventsResp {
+  repeated AttachmentLifecycleEvent events = 1;
+  int64 currentVersion = 2;
+  bool hasMore = 3;
+  // True when the caller is behind the retention window of the event stream.
+  // The device must then take a full trusted snapshot and re-check every
+  // attachment it holds instead of replaying an old cursor.
+  bool needsFullSnapshot = 4;
+}
+
 // ---- RPC ----
 //
 // The service is declared here so that the server and every platform bind the
@@ -324,4 +498,6 @@ service AttachmentService {
   rpc CompleteE2EEUpload(CompleteE2EEUploadReq) returns (CompleteE2EEUploadResp);
   rpc AbortE2EEUpload(AbortE2EEUploadReq) returns (AbortE2EEUploadResp);
   rpc GetE2EEAttachmentURL(GetE2EEAttachmentURLReq) returns (GetE2EEAttachmentURLResp);
+  // Pulls the attachment lifecycle events a device has not applied yet.
+  rpc ListAttachmentLifecycleEvents(ListAttachmentLifecycleEventsReq) returns (ListAttachmentLifecycleEventsResp);
 }

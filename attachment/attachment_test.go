@@ -17,20 +17,23 @@ import (
 // new field and on any new message, so that adding one is a deliberate,
 // reviewed change rather than an accident.
 var allowedFields = map[string][]string{
-	"AttachmentDescriptor":     {"objectID", "containerVersion", "ciphertextLength", "chunkSize", "role", "derivedFromObjectID"},
-	"AttachmentKeyValues":      {"key", "values"},
-	"AttachmentSignPart":       {"partNumber", "url", "query", "header"},
-	"AttachmentAuthSignParts":  {"url", "query", "header", "parts"},
-	"InitiateE2EEUploadReq":    {"objectID", "containerVersion", "ciphertextLength", "chunkSize", "partSize", "maxParts", "ciphertextChecksum", "checksumAlgorithm", "operationID"},
-	"InitiateE2EEUploadResp":   {"objectID", "uploadID", "partSize", "sign", "expireTime"},
-	"SignE2EEUploadPartsReq":   {"uploadID", "partNumbers", "operationID"},
-	"SignE2EEUploadPartsResp":  {"url", "query", "header", "parts", "expireTime"},
-	"CompleteE2EEUploadReq":    {"uploadID", "parts", "ciphertextChecksum", "operationID"},
-	"CompleteE2EEUploadResp":   {"objectID", "ciphertextLength", "completedAt", "unreferencedExpiresAt"},
-	"AbortE2EEUploadReq":       {"uploadID", "operationID"},
-	"AbortE2EEUploadResp":      {},
-	"GetE2EEAttachmentURLReq":  {"objectID", "operationID"},
-	"GetE2EEAttachmentURLResp": {"objectID", "url", "expireTime", "ciphertextLength"},
+	"AttachmentDescriptor":              {"objectID", "containerVersion", "ciphertextLength", "chunkSize", "role", "derivedFromObjectID", "storageExpiresAt", "attachmentDestroyAt", "remoteAvailability"},
+	"AttachmentKeyValues":               {"key", "values"},
+	"AttachmentSignPart":                {"partNumber", "url", "query", "header"},
+	"AttachmentAuthSignParts":           {"url", "query", "header", "parts"},
+	"InitiateE2EEUploadReq":             {"objectID", "containerVersion", "ciphertextLength", "chunkSize", "partSize", "maxParts", "ciphertextChecksum", "checksumAlgorithm", "operationID", "storagePolicy", "requestedStorageTTLSeconds"},
+	"InitiateE2EEUploadResp":            {"objectID", "uploadID", "partSize", "sign", "expireTime", "storageExpiresAt"},
+	"SignE2EEUploadPartsReq":            {"uploadID", "partNumbers", "operationID"},
+	"SignE2EEUploadPartsResp":           {"url", "query", "header", "parts", "expireTime"},
+	"CompleteE2EEUploadReq":             {"uploadID", "parts", "ciphertextChecksum", "operationID"},
+	"CompleteE2EEUploadResp":            {"objectID", "ciphertextLength", "completedAt", "unreferencedExpiresAt", "storageExpiresAt"},
+	"AbortE2EEUploadReq":                {"uploadID", "operationID"},
+	"AbortE2EEUploadResp":               {},
+	"GetE2EEAttachmentURLReq":           {"objectID", "operationID"},
+	"GetE2EEAttachmentURLResp":          {"objectID", "url", "expireTime", "ciphertextLength"},
+	"AttachmentLifecycleEvent":          {"objectID", "kind", "occurredAt", "lifecycleVersion", "conversationID", "seq"},
+	"ListAttachmentLifecycleEventsReq":  {"sinceVersion", "limit", "operationID"},
+	"ListAttachmentLifecycleEventsResp": {"events", "currentVersion", "hasMore", "needsFullSnapshot"},
 }
 
 // stableFieldNumbers pins the wire numbers of the messages a released build
@@ -43,17 +46,22 @@ var stableFieldNumbers = map[string]map[string]int32{
 		"chunkSize":           4,
 		"role":                5,
 		"derivedFromObjectID": 6,
+		"storageExpiresAt":    7,
+		"attachmentDestroyAt": 8,
+		"remoteAvailability":  9,
 	},
 	"InitiateE2EEUploadReq": {
-		"objectID":           1,
-		"containerVersion":   2,
-		"ciphertextLength":   3,
-		"chunkSize":          4,
-		"partSize":           5,
-		"maxParts":           6,
-		"ciphertextChecksum": 7,
-		"checksumAlgorithm":  8,
-		"operationID":        9,
+		"objectID":                   1,
+		"containerVersion":           2,
+		"ciphertextLength":           3,
+		"chunkSize":                  4,
+		"partSize":                   5,
+		"maxParts":                   6,
+		"ciphertextChecksum":         7,
+		"checksumAlgorithm":          8,
+		"operationID":                9,
+		"storagePolicy":              10,
+		"requestedStorageTTLSeconds": 11,
 	},
 	"CompleteE2EEUploadReq": {
 		"uploadID":           1,
@@ -234,6 +242,41 @@ func TestContainerVersionsAndRolesAreDistinct(t *testing.T) {
 	}
 }
 
+// The three lifetimes must stay separate: the server storage lifetime and the
+// all-device destruction deadline live here, while the message lifetime lives in
+// the lifecycle module and the local retention policy never leaves the client.
+func TestDescriptorKeepsTheThreeLifetimesApart(t *testing.T) {
+	fields := (&AttachmentDescriptor{}).ProtoReflect().Descriptor().Fields()
+	for _, name := range []string{"storageExpiresAt", "attachmentDestroyAt", "remoteAvailability"} {
+		if fields.ByName(protoreflect.Name(name)) == nil {
+			t.Fatalf("AttachmentDescriptor must carry %q", name)
+		}
+	}
+	for _, name := range []string{
+		"messageExpiresAt",
+		"expiresAt",
+		"localRetentionPolicy",
+		"localAvailability",
+		"localRetention",
+	} {
+		if fields.ByName(protoreflect.Name(name)) != nil {
+			t.Fatalf("AttachmentDescriptor must not carry %q: the message lifetime belongs to the lifecycle module and the local retention policy must never reach the server", name)
+		}
+	}
+}
+
+func TestStorageExpiryAndDestructionAreDistinctStates(t *testing.T) {
+	// A remote expiry must never read as an all-device destruction: after a
+	// storage expiry a downloaded local copy stays usable, while a destruction
+	// must remove it.
+	if AttachmentRemoteAvailability_ATTACHMENT_REMOTE_AVAILABILITY_EXPIRED == AttachmentRemoteAvailability_ATTACHMENT_REMOTE_AVAILABILITY_DESTROYED {
+		t.Fatal("a storage expiry must not collapse into an all-device destruction")
+	}
+	if AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_STORAGE_EXPIRED == AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_DESTROY_REQUESTED {
+		t.Fatal("a storage expiry event must not collapse into a destruction event")
+	}
+}
+
 func TestUploadRequestRoundTrip(t *testing.T) {
 	want := &InitiateE2EEUploadReq{
 		ObjectID:           "obj-1",
@@ -274,6 +317,7 @@ func TestServiceExposesTheReviewedRPCs(t *testing.T) {
 		"CompleteE2EEUpload",
 		"AbortE2EEUpload",
 		"GetE2EEAttachmentURL",
+		"ListAttachmentLifecycleEvents",
 	}
 	methods := service.Methods()
 	if methods.Len() != len(want) {

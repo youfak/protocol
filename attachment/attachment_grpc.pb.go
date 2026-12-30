@@ -19,11 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AttachmentService_InitiateE2EEUpload_FullMethodName   = "/openim.attachment.AttachmentService/InitiateE2EEUpload"
-	AttachmentService_SignE2EEUploadParts_FullMethodName  = "/openim.attachment.AttachmentService/SignE2EEUploadParts"
-	AttachmentService_CompleteE2EEUpload_FullMethodName   = "/openim.attachment.AttachmentService/CompleteE2EEUpload"
-	AttachmentService_AbortE2EEUpload_FullMethodName      = "/openim.attachment.AttachmentService/AbortE2EEUpload"
-	AttachmentService_GetE2EEAttachmentURL_FullMethodName = "/openim.attachment.AttachmentService/GetE2EEAttachmentURL"
+	AttachmentService_InitiateE2EEUpload_FullMethodName            = "/openim.attachment.AttachmentService/InitiateE2EEUpload"
+	AttachmentService_SignE2EEUploadParts_FullMethodName           = "/openim.attachment.AttachmentService/SignE2EEUploadParts"
+	AttachmentService_CompleteE2EEUpload_FullMethodName            = "/openim.attachment.AttachmentService/CompleteE2EEUpload"
+	AttachmentService_AbortE2EEUpload_FullMethodName               = "/openim.attachment.AttachmentService/AbortE2EEUpload"
+	AttachmentService_GetE2EEAttachmentURL_FullMethodName          = "/openim.attachment.AttachmentService/GetE2EEAttachmentURL"
+	AttachmentService_ListAttachmentLifecycleEvents_FullMethodName = "/openim.attachment.AttachmentService/ListAttachmentLifecycleEvents"
 )
 
 // AttachmentServiceClient is the client API for AttachmentService service.
@@ -42,6 +43,8 @@ type AttachmentServiceClient interface {
 	CompleteE2EEUpload(ctx context.Context, in *CompleteE2EEUploadReq, opts ...grpc.CallOption) (*CompleteE2EEUploadResp, error)
 	AbortE2EEUpload(ctx context.Context, in *AbortE2EEUploadReq, opts ...grpc.CallOption) (*AbortE2EEUploadResp, error)
 	GetE2EEAttachmentURL(ctx context.Context, in *GetE2EEAttachmentURLReq, opts ...grpc.CallOption) (*GetE2EEAttachmentURLResp, error)
+	// Pulls the attachment lifecycle events a device has not applied yet.
+	ListAttachmentLifecycleEvents(ctx context.Context, in *ListAttachmentLifecycleEventsReq, opts ...grpc.CallOption) (*ListAttachmentLifecycleEventsResp, error)
 }
 
 type attachmentServiceClient struct {
@@ -102,6 +105,16 @@ func (c *attachmentServiceClient) GetE2EEAttachmentURL(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *attachmentServiceClient) ListAttachmentLifecycleEvents(ctx context.Context, in *ListAttachmentLifecycleEventsReq, opts ...grpc.CallOption) (*ListAttachmentLifecycleEventsResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAttachmentLifecycleEventsResp)
+	err := c.cc.Invoke(ctx, AttachmentService_ListAttachmentLifecycleEvents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AttachmentServiceServer is the server API for AttachmentService service.
 // All implementations must embed UnimplementedAttachmentServiceServer
 // for forward compatibility.
@@ -118,6 +131,8 @@ type AttachmentServiceServer interface {
 	CompleteE2EEUpload(context.Context, *CompleteE2EEUploadReq) (*CompleteE2EEUploadResp, error)
 	AbortE2EEUpload(context.Context, *AbortE2EEUploadReq) (*AbortE2EEUploadResp, error)
 	GetE2EEAttachmentURL(context.Context, *GetE2EEAttachmentURLReq) (*GetE2EEAttachmentURLResp, error)
+	// Pulls the attachment lifecycle events a device has not applied yet.
+	ListAttachmentLifecycleEvents(context.Context, *ListAttachmentLifecycleEventsReq) (*ListAttachmentLifecycleEventsResp, error)
 	mustEmbedUnimplementedAttachmentServiceServer()
 }
 
@@ -142,6 +157,9 @@ func (UnimplementedAttachmentServiceServer) AbortE2EEUpload(context.Context, *Ab
 }
 func (UnimplementedAttachmentServiceServer) GetE2EEAttachmentURL(context.Context, *GetE2EEAttachmentURLReq) (*GetE2EEAttachmentURLResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetE2EEAttachmentURL not implemented")
+}
+func (UnimplementedAttachmentServiceServer) ListAttachmentLifecycleEvents(context.Context, *ListAttachmentLifecycleEventsReq) (*ListAttachmentLifecycleEventsResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAttachmentLifecycleEvents not implemented")
 }
 func (UnimplementedAttachmentServiceServer) mustEmbedUnimplementedAttachmentServiceServer() {}
 func (UnimplementedAttachmentServiceServer) testEmbeddedByValue()                           {}
@@ -254,6 +272,24 @@ func _AttachmentService_GetE2EEAttachmentURL_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AttachmentService_ListAttachmentLifecycleEvents_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAttachmentLifecycleEventsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AttachmentServiceServer).ListAttachmentLifecycleEvents(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AttachmentService_ListAttachmentLifecycleEvents_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AttachmentServiceServer).ListAttachmentLifecycleEvents(ctx, req.(*ListAttachmentLifecycleEventsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AttachmentService_ServiceDesc is the grpc.ServiceDesc for AttachmentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -280,6 +316,10 @@ var AttachmentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetE2EEAttachmentURL",
 			Handler:    _AttachmentService_GetE2EEAttachmentURL_Handler,
+		},
+		{
+			MethodName: "ListAttachmentLifecycleEvents",
+			Handler:    _AttachmentService_ListAttachmentLifecycleEvents_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
