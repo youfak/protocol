@@ -604,3 +604,66 @@ func TestDeviceIdentityCarriesSeparateSigningMaterial(t *testing.T) {
 		t.Fatal("a device identity must carry the bound MLS signature public key")
 	}
 }
+
+// ---- T2.5: key package and prekey inventory ----
+
+func TestKeyPackageFieldNumbersAreStable(t *testing.T) {
+	assertFieldNumbers(t, &KeyPackage{}, map[string]int32{
+		"deviceID":              1,
+		"keyPackage":            2,
+		"expiresAt":             3,
+		"consumed":              4,
+		"keyPackageID":          5,
+		"signature":             6,
+		"signatureAlgorithm":    7,
+		"signatureInputVersion": 8,
+		"keyVersion":            9,
+		"protocol":              10,
+		"cipherSuite":           11,
+		"oneTime":               12,
+		"issuedAt":              13,
+		"tenantID":              14,
+	})
+}
+
+func TestKeyPackageRejectionFieldNumbersAreStable(t *testing.T) {
+	assertFieldNumbers(t, &KeyPackageRejection{}, map[string]int32{
+		"keyPackageID": 1,
+		"reason":       2,
+	})
+}
+
+func TestUploadKeyPackagesRespFieldNumbersAreStable(t *testing.T) {
+	assertFieldNumbers(t, &UploadKeyPackagesResp{}, map[string]int32{
+		"accepted":   1,
+		"rejected":   2,
+		"remaining":  3,
+		"rejections": 4,
+	})
+}
+
+func TestFetchKeyPackageReqFieldNumbersAreStable(t *testing.T) {
+	assertFieldNumbers(t, &FetchKeyPackageReq{}, map[string]int32{
+		"userID":                1,
+		"deviceID":              2,
+		"operationID":           3,
+		"protocol":              4,
+		"cipherSuite":           5,
+		"oneTime":               6,
+		"requesterDeviceID":     7,
+		"requesterKeyVersion":   8,
+		"signature":             9,
+		"signatureAlgorithm":    10,
+		"signatureInputVersion": 11,
+		"issuedAt":              12,
+		"expiresAt":             13,
+	})
+}
+
+func TestFetchKeyPackageRespFieldNumbersAreStable(t *testing.T) {
+	assertFieldNumbers(t, &FetchKeyPackageResp{}, map[string]int32{
+		"keyPackage": 1,
+		"remaining":  2,
+		"exhausted":  3,
+	})
+}

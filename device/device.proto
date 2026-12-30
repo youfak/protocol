@@ -178,6 +178,34 @@ message KeyPackage {
   bytes keyPackage = 2;
   int64 expiresAt = 3;
   bool consumed = 4;
+  // Unique identifier chosen by the device. The server uses it to reject a
+  // re-uploaded package and to keep a claim idempotent.
+  string keyPackageID = 5;
+  // Ed25519 signature by the DEVICE SIGNING KEY over the canonical CBOR
+  // signing input of a key package
+  // (docs/protocol/device-signature-inputs.md section 4.8).
+  bytes signature = 6;
+  SignatureAlgorithm signatureAlgorithm = 7;
+  string signatureInputVersion = 8;
+  // Key version of the signing key that produced `signature`.
+  int64 keyVersion = 9;
+  // Protocol the material belongs to, for example "signal" or "mls".
+  string protocol = 10;
+  // Cipher suite identifier. It must be one the deployment supports; an
+  // unknown suite is refused, never downgraded.
+  string cipherSuite = 11;
+  // true for one-time material, false for rotatable signed material.
+  bool oneTime = 12;
+  // Unix milliseconds, part of the signed input.
+  int64 issuedAt = 13;
+  // Tenant the signature is bound to.
+  string tenantID = 14;
+}
+
+// Why one uploaded package was refused.
+message KeyPackageRejection {
+  string keyPackageID = 1;
+  string reason = 2;
 }
 
 // Trust record kept per (user, device) pair.
@@ -546,12 +574,29 @@ message UploadKeyPackagesResp {
   int32 accepted = 1;
   int32 rejected = 2;
   int32 remaining = 3;
+  repeated KeyPackageRejection rejections = 4;
 }
 
 message FetchKeyPackageReq {
   string userID = 1;
   string deviceID = 2;
   string operationID = 3;
+  string protocol = 4;
+  string cipherSuite = 5;
+  bool oneTime = 6;
+  // The device that asks for the material. An unauthorized device must never
+  // receive key material, so the requester proves it holds its own device
+  // signing key.
+  string requesterDeviceID = 7;
+  int64 requesterKeyVersion = 8;
+  // Ed25519 signature by the REQUESTER device signing key over the canonical
+  // CBOR signing input of a key package fetch
+  // (docs/protocol/device-signature-inputs.md section 4.9).
+  bytes signature = 9;
+  SignatureAlgorithm signatureAlgorithm = 10;
+  string signatureInputVersion = 11;
+  int64 issuedAt = 12;
+  int64 expiresAt = 13;
 }
 
 message FetchKeyPackageResp {
@@ -559,6 +604,10 @@ message FetchKeyPackageResp {
   // atomically so that two concurrent callers never receive the same one.
   KeyPackage keyPackage = 1;
   int32 remaining = 2;
+  // true when the inventory holds no usable package. This is a recoverable
+  // state: the caller must wait for the peer device to replenish and must
+  // never fall back to plaintext.
+  bool exhausted = 3;
 }
 
 service DeviceService {
