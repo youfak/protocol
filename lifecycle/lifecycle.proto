@@ -23,6 +23,17 @@ enum ExpirationBasis {
   EXPIRATION_BASIS_AFTER_READ = 2;
 }
 
+// Whether a conversation-level automatic deletion policy is in force.
+//
+// The mode is authoritative and is never inferred from ttlSeconds alone: a
+// policy that says AUTO_DELETE with a zero TTL is invalid and must be refused
+// rather than silently treated as disabled.
+enum LifecycleMode {
+  LIFECYCLE_MODE_UNSPECIFIED = 0;
+  LIFECYCLE_MODE_DISABLED = 1;
+  LIFECYCLE_MODE_AUTO_DELETE = 2;
+}
+
 // Scope of a deletion.
 //
 // FOR_ME must be isolated to one account and must never remove the other
@@ -63,6 +74,12 @@ message ConversationLifecyclePolicy {
   int64 effectiveFromSeq = 6;
   int64 updatedAt = 7;
   bool isGroup = 8;
+  // Authoritative mode. Disabling the policy does not restore anything and does
+  // not cancel an existing per-message TTL.
+  LifecycleMode mode = 9;
+  // Who set the current policy version. For a group this is the owner or an
+  // authorized administrator; the server must check the permission itself.
+  string actorUserID = 10;
 }
 
 message SetAutoDeletePolicyReq {
@@ -80,6 +97,7 @@ message SetAutoDeletePolicyResp {
   // than overwrite blindly.
   bool conflict = 2;
   int64 currentPolicyVersion = 3;
+  LifecycleErrorCode errorCode = 4;
 }
 
 // Per-message expiry, decided when the message is written.
@@ -93,6 +111,9 @@ message MessageExpiration {
   int64 expiresAt = 5;
   ExpirationBasis basis = 6;
   int64 policyVersion = 7;
+  // The TTL this message was actually written with. It is fixed when the
+  // message is accepted and must never be recomputed from a later policy.
+  int64 ttlSeconds = 8;
 }
 
 message DeleteMessagesReq {
@@ -112,6 +133,7 @@ message DeleteMessagesResp {
   // True when some targets failed. A partial result must never be reported as
   // a full success.
   bool partial = 4;
+  LifecycleErrorCode errorCode = 5;
 }
 
 message ClearHistoryReq {
@@ -125,6 +147,7 @@ message ClearHistoryReq {
 message ClearHistoryResp {
   int64 highWaterSeq = 1;
   int64 deleteVersion = 2;
+  LifecycleErrorCode errorCode = 3;
 }
 
 // Minimal deletion record.
@@ -155,4 +178,53 @@ message LifecycleSyncCursor {
   // client must then take a full trusted snapshot and re-check permissions
   // instead of replaying an old cursor.
   bool needsFullSnapshot = 6;
+}
+
+// Unified error codes of the lifecycle surface.
+//
+// A caller must be able to tell a refused request from a conflict, a partial
+// result and a batch that was too large, without parsing a message string.
+enum LifecycleErrorCode {
+  LIFECYCLE_ERROR_CODE_UNSPECIFIED = 0;
+  LIFECYCLE_ERROR_CODE_PERMISSION_DENIED = 1;
+  LIFECYCLE_ERROR_CODE_INVALID_ARGUMENT = 2;
+  LIFECYCLE_ERROR_CODE_STALE_VERSION = 3;
+  LIFECYCLE_ERROR_CODE_NOT_FOUND = 4;
+  LIFECYCLE_ERROR_CODE_BATCH_TOO_LARGE = 5;
+  LIFECYCLE_ERROR_CODE_SCOPE_NOT_ALLOWED = 6;
+  LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT = 7;
+}
+
+// Read the current policy of one conversation.
+//
+// Every member may read it; only an owner or an authorized administrator may
+// change it. The server must enforce that itself.
+message GetLifecyclePolicyReq {
+  string conversationID = 1;
+}
+
+message GetLifecyclePolicyResp {
+  ConversationLifecyclePolicy policy = 1;
+  LifecycleErrorCode errorCode = 2;
+}
+
+// Pull the tombstones one device has not applied yet, oldest first.
+//
+// It is paginated on the single monotonic delete version, so a device can
+// resume without replaying an old cursor. A caller whose cursor fell behind the
+// retention window must take a full trusted snapshot instead.
+message ListTombstonesReq {
+  string conversationID = 1;
+  int64 sinceDeleteVersion = 2;
+  int32 limit = 3;
+  string pageToken = 4;
+}
+
+message ListTombstonesResp {
+  repeated MessageTombstone tombstones = 1;
+  int64 deleteVersion = 2;
+  bool hasMore = 3;
+  string nextPageToken = 4;
+  bool needsFullSnapshot = 5;
+  LifecycleErrorCode errorCode = 6;
 }

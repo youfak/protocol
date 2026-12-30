@@ -78,6 +78,60 @@ func (ExpirationBasis) EnumDescriptor() ([]byte, []int) {
 	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{0}
 }
 
+// Whether a conversation-level automatic deletion policy is in force.
+//
+// The mode is authoritative and is never inferred from ttlSeconds alone: a
+// policy that says AUTO_DELETE with a zero TTL is invalid and must be refused
+// rather than silently treated as disabled.
+type LifecycleMode int32
+
+const (
+	LifecycleMode_LIFECYCLE_MODE_UNSPECIFIED LifecycleMode = 0
+	LifecycleMode_LIFECYCLE_MODE_DISABLED    LifecycleMode = 1
+	LifecycleMode_LIFECYCLE_MODE_AUTO_DELETE LifecycleMode = 2
+)
+
+// Enum value maps for LifecycleMode.
+var (
+	LifecycleMode_name = map[int32]string{
+		0: "LIFECYCLE_MODE_UNSPECIFIED",
+		1: "LIFECYCLE_MODE_DISABLED",
+		2: "LIFECYCLE_MODE_AUTO_DELETE",
+	}
+	LifecycleMode_value = map[string]int32{
+		"LIFECYCLE_MODE_UNSPECIFIED": 0,
+		"LIFECYCLE_MODE_DISABLED":    1,
+		"LIFECYCLE_MODE_AUTO_DELETE": 2,
+	}
+)
+
+func (x LifecycleMode) Enum() *LifecycleMode {
+	p := new(LifecycleMode)
+	*p = x
+	return p
+}
+
+func (x LifecycleMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LifecycleMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_lifecycle_lifecycle_proto_enumTypes[1].Descriptor()
+}
+
+func (LifecycleMode) Type() protoreflect.EnumType {
+	return &file_lifecycle_lifecycle_proto_enumTypes[1]
+}
+
+func (x LifecycleMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LifecycleMode.Descriptor instead.
+func (LifecycleMode) EnumDescriptor() ([]byte, []int) {
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{1}
+}
+
 // Scope of a deletion.
 //
 // FOR_ME must be isolated to one account and must never remove the other
@@ -116,11 +170,11 @@ func (x DeleteScope) String() string {
 }
 
 func (DeleteScope) Descriptor() protoreflect.EnumDescriptor {
-	return file_lifecycle_lifecycle_proto_enumTypes[1].Descriptor()
+	return file_lifecycle_lifecycle_proto_enumTypes[2].Descriptor()
 }
 
 func (DeleteScope) Type() protoreflect.EnumType {
-	return &file_lifecycle_lifecycle_proto_enumTypes[1]
+	return &file_lifecycle_lifecycle_proto_enumTypes[2]
 }
 
 func (x DeleteScope) Number() protoreflect.EnumNumber {
@@ -129,7 +183,7 @@ func (x DeleteScope) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DeleteScope.Descriptor instead.
 func (DeleteScope) EnumDescriptor() ([]byte, []int) {
-	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{1}
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{2}
 }
 
 type DeleteReason int32
@@ -177,11 +231,11 @@ func (x DeleteReason) String() string {
 }
 
 func (DeleteReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_lifecycle_lifecycle_proto_enumTypes[2].Descriptor()
+	return file_lifecycle_lifecycle_proto_enumTypes[3].Descriptor()
 }
 
 func (DeleteReason) Type() protoreflect.EnumType {
-	return &file_lifecycle_lifecycle_proto_enumTypes[2]
+	return &file_lifecycle_lifecycle_proto_enumTypes[3]
 }
 
 func (x DeleteReason) Number() protoreflect.EnumNumber {
@@ -190,7 +244,75 @@ func (x DeleteReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DeleteReason.Descriptor instead.
 func (DeleteReason) EnumDescriptor() ([]byte, []int) {
-	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{2}
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{3}
+}
+
+// Unified error codes of the lifecycle surface.
+//
+// A caller must be able to tell a refused request from a conflict, a partial
+// result and a batch that was too large, without parsing a message string.
+type LifecycleErrorCode int32
+
+const (
+	LifecycleErrorCode_LIFECYCLE_ERROR_CODE_UNSPECIFIED        LifecycleErrorCode = 0
+	LifecycleErrorCode_LIFECYCLE_ERROR_CODE_PERMISSION_DENIED  LifecycleErrorCode = 1
+	LifecycleErrorCode_LIFECYCLE_ERROR_CODE_INVALID_ARGUMENT   LifecycleErrorCode = 2
+	LifecycleErrorCode_LIFECYCLE_ERROR_CODE_STALE_VERSION      LifecycleErrorCode = 3
+	LifecycleErrorCode_LIFECYCLE_ERROR_CODE_NOT_FOUND          LifecycleErrorCode = 4
+	LifecycleErrorCode_LIFECYCLE_ERROR_CODE_BATCH_TOO_LARGE    LifecycleErrorCode = 5
+	LifecycleErrorCode_LIFECYCLE_ERROR_CODE_SCOPE_NOT_ALLOWED  LifecycleErrorCode = 6
+	LifecycleErrorCode_LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT LifecycleErrorCode = 7
+)
+
+// Enum value maps for LifecycleErrorCode.
+var (
+	LifecycleErrorCode_name = map[int32]string{
+		0: "LIFECYCLE_ERROR_CODE_UNSPECIFIED",
+		1: "LIFECYCLE_ERROR_CODE_PERMISSION_DENIED",
+		2: "LIFECYCLE_ERROR_CODE_INVALID_ARGUMENT",
+		3: "LIFECYCLE_ERROR_CODE_STALE_VERSION",
+		4: "LIFECYCLE_ERROR_CODE_NOT_FOUND",
+		5: "LIFECYCLE_ERROR_CODE_BATCH_TOO_LARGE",
+		6: "LIFECYCLE_ERROR_CODE_SCOPE_NOT_ALLOWED",
+		7: "LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT",
+	}
+	LifecycleErrorCode_value = map[string]int32{
+		"LIFECYCLE_ERROR_CODE_UNSPECIFIED":        0,
+		"LIFECYCLE_ERROR_CODE_PERMISSION_DENIED":  1,
+		"LIFECYCLE_ERROR_CODE_INVALID_ARGUMENT":   2,
+		"LIFECYCLE_ERROR_CODE_STALE_VERSION":      3,
+		"LIFECYCLE_ERROR_CODE_NOT_FOUND":          4,
+		"LIFECYCLE_ERROR_CODE_BATCH_TOO_LARGE":    5,
+		"LIFECYCLE_ERROR_CODE_SCOPE_NOT_ALLOWED":  6,
+		"LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT": 7,
+	}
+)
+
+func (x LifecycleErrorCode) Enum() *LifecycleErrorCode {
+	p := new(LifecycleErrorCode)
+	*p = x
+	return p
+}
+
+func (x LifecycleErrorCode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LifecycleErrorCode) Descriptor() protoreflect.EnumDescriptor {
+	return file_lifecycle_lifecycle_proto_enumTypes[4].Descriptor()
+}
+
+func (LifecycleErrorCode) Type() protoreflect.EnumType {
+	return &file_lifecycle_lifecycle_proto_enumTypes[4]
+}
+
+func (x LifecycleErrorCode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LifecycleErrorCode.Descriptor instead.
+func (LifecycleErrorCode) EnumDescriptor() ([]byte, []int) {
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{4}
 }
 
 // Conversation-level automatic deletion policy.
@@ -213,8 +335,14 @@ type ConversationLifecyclePolicy struct {
 	EffectiveFromSeq int64 `protobuf:"varint,6,opt,name=effectiveFromSeq,proto3" json:"effectiveFromSeq"`
 	UpdatedAt        int64 `protobuf:"varint,7,opt,name=updatedAt,proto3" json:"updatedAt"`
 	IsGroup          bool  `protobuf:"varint,8,opt,name=isGroup,proto3" json:"isGroup"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Authoritative mode. Disabling the policy does not restore anything and does
+	// not cancel an existing per-message TTL.
+	Mode LifecycleMode `protobuf:"varint,9,opt,name=mode,proto3,enum=openim.lifecycle.LifecycleMode" json:"mode"`
+	// Who set the current policy version. For a group this is the owner or an
+	// authorized administrator; the server must check the permission itself.
+	ActorUserID   string `protobuf:"bytes,10,opt,name=actorUserID,proto3" json:"actorUserID"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ConversationLifecyclePolicy) Reset() {
@@ -303,6 +431,20 @@ func (x *ConversationLifecyclePolicy) GetIsGroup() bool {
 	return false
 }
 
+func (x *ConversationLifecyclePolicy) GetMode() LifecycleMode {
+	if x != nil {
+		return x.Mode
+	}
+	return LifecycleMode_LIFECYCLE_MODE_UNSPECIFIED
+}
+
+func (x *ConversationLifecyclePolicy) GetActorUserID() string {
+	if x != nil {
+		return x.ActorUserID
+	}
+	return ""
+}
+
 type SetAutoDeletePolicyReq struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ConversationID string                 `protobuf:"bytes,1,opt,name=conversationID,proto3" json:"conversationID"`
@@ -385,8 +527,9 @@ type SetAutoDeletePolicyResp struct {
 	Policy *ConversationLifecyclePolicy `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy"`
 	// True when expectedPolicyVersion was stale. The caller must re-read rather
 	// than overwrite blindly.
-	Conflict             bool  `protobuf:"varint,2,opt,name=conflict,proto3" json:"conflict"`
-	CurrentPolicyVersion int64 `protobuf:"varint,3,opt,name=currentPolicyVersion,proto3" json:"currentPolicyVersion"`
+	Conflict             bool               `protobuf:"varint,2,opt,name=conflict,proto3" json:"conflict"`
+	CurrentPolicyVersion int64              `protobuf:"varint,3,opt,name=currentPolicyVersion,proto3" json:"currentPolicyVersion"`
+	ErrorCode            LifecycleErrorCode `protobuf:"varint,4,opt,name=errorCode,proto3,enum=openim.lifecycle.LifecycleErrorCode" json:"errorCode"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -442,6 +585,13 @@ func (x *SetAutoDeletePolicyResp) GetCurrentPolicyVersion() int64 {
 	return 0
 }
 
+func (x *SetAutoDeletePolicyResp) GetErrorCode() LifecycleErrorCode {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return LifecycleErrorCode_LIFECYCLE_ERROR_CODE_UNSPECIFIED
+}
+
 // Per-message expiry, decided when the message is written.
 type MessageExpiration struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -454,6 +604,9 @@ type MessageExpiration struct {
 	ExpiresAt     int64           `protobuf:"varint,5,opt,name=expiresAt,proto3" json:"expiresAt"`
 	Basis         ExpirationBasis `protobuf:"varint,6,opt,name=basis,proto3,enum=openim.lifecycle.ExpirationBasis" json:"basis"`
 	PolicyVersion int64           `protobuf:"varint,7,opt,name=policyVersion,proto3" json:"policyVersion"`
+	// The TTL this message was actually written with. It is fixed when the
+	// message is accepted and must never be recomputed from a later policy.
+	TtlSeconds    int64 `protobuf:"varint,8,opt,name=ttlSeconds,proto3" json:"ttlSeconds"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -533,6 +686,13 @@ func (x *MessageExpiration) GetBasis() ExpirationBasis {
 func (x *MessageExpiration) GetPolicyVersion() int64 {
 	if x != nil {
 		return x.PolicyVersion
+	}
+	return 0
+}
+
+func (x *MessageExpiration) GetTtlSeconds() int64 {
+	if x != nil {
+		return x.TtlSeconds
 	}
 	return 0
 }
@@ -622,7 +782,8 @@ type DeleteMessagesResp struct {
 	FailedSeqs    []int64                `protobuf:"varint,3,rep,packed,name=failedSeqs,proto3" json:"failedSeqs"`
 	// True when some targets failed. A partial result must never be reported as
 	// a full success.
-	Partial       bool `protobuf:"varint,4,opt,name=partial,proto3" json:"partial"`
+	Partial       bool               `protobuf:"varint,4,opt,name=partial,proto3" json:"partial"`
+	ErrorCode     LifecycleErrorCode `protobuf:"varint,5,opt,name=errorCode,proto3,enum=openim.lifecycle.LifecycleErrorCode" json:"errorCode"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -683,6 +844,13 @@ func (x *DeleteMessagesResp) GetPartial() bool {
 		return x.Partial
 	}
 	return false
+}
+
+func (x *DeleteMessagesResp) GetErrorCode() LifecycleErrorCode {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return LifecycleErrorCode_LIFECYCLE_ERROR_CODE_UNSPECIFIED
 }
 
 type ClearHistoryReq struct {
@@ -758,6 +926,7 @@ type ClearHistoryResp struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	HighWaterSeq  int64                  `protobuf:"varint,1,opt,name=highWaterSeq,proto3" json:"highWaterSeq"`
 	DeleteVersion int64                  `protobuf:"varint,2,opt,name=deleteVersion,proto3" json:"deleteVersion"`
+	ErrorCode     LifecycleErrorCode     `protobuf:"varint,3,opt,name=errorCode,proto3,enum=openim.lifecycle.LifecycleErrorCode" json:"errorCode"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -804,6 +973,13 @@ func (x *ClearHistoryResp) GetDeleteVersion() int64 {
 		return x.DeleteVersion
 	}
 	return 0
+}
+
+func (x *ClearHistoryResp) GetErrorCode() LifecycleErrorCode {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return LifecycleErrorCode_LIFECYCLE_ERROR_CODE_UNSPECIFIED
 }
 
 // Minimal deletion record.
@@ -1000,11 +1176,268 @@ func (x *LifecycleSyncCursor) GetNeedsFullSnapshot() bool {
 	return false
 }
 
+// Read the current policy of one conversation.
+//
+// Every member may read it; only an owner or an authorized administrator may
+// change it. The server must enforce that itself.
+type GetLifecyclePolicyReq struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationID string                 `protobuf:"bytes,1,opt,name=conversationID,proto3" json:"conversationID"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetLifecyclePolicyReq) Reset() {
+	*x = GetLifecyclePolicyReq{}
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLifecyclePolicyReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLifecyclePolicyReq) ProtoMessage() {}
+
+func (x *GetLifecyclePolicyReq) ProtoReflect() protoreflect.Message {
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLifecyclePolicyReq.ProtoReflect.Descriptor instead.
+func (*GetLifecyclePolicyReq) Descriptor() ([]byte, []int) {
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GetLifecyclePolicyReq) GetConversationID() string {
+	if x != nil {
+		return x.ConversationID
+	}
+	return ""
+}
+
+type GetLifecyclePolicyResp struct {
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Policy        *ConversationLifecyclePolicy `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy"`
+	ErrorCode     LifecycleErrorCode           `protobuf:"varint,2,opt,name=errorCode,proto3,enum=openim.lifecycle.LifecycleErrorCode" json:"errorCode"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetLifecyclePolicyResp) Reset() {
+	*x = GetLifecyclePolicyResp{}
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLifecyclePolicyResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLifecyclePolicyResp) ProtoMessage() {}
+
+func (x *GetLifecyclePolicyResp) ProtoReflect() protoreflect.Message {
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLifecyclePolicyResp.ProtoReflect.Descriptor instead.
+func (*GetLifecyclePolicyResp) Descriptor() ([]byte, []int) {
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetLifecyclePolicyResp) GetPolicy() *ConversationLifecyclePolicy {
+	if x != nil {
+		return x.Policy
+	}
+	return nil
+}
+
+func (x *GetLifecyclePolicyResp) GetErrorCode() LifecycleErrorCode {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return LifecycleErrorCode_LIFECYCLE_ERROR_CODE_UNSPECIFIED
+}
+
+// Pull the tombstones one device has not applied yet, oldest first.
+//
+// It is paginated on the single monotonic delete version, so a device can
+// resume without replaying an old cursor. A caller whose cursor fell behind the
+// retention window must take a full trusted snapshot instead.
+type ListTombstonesReq struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	ConversationID     string                 `protobuf:"bytes,1,opt,name=conversationID,proto3" json:"conversationID"`
+	SinceDeleteVersion int64                  `protobuf:"varint,2,opt,name=sinceDeleteVersion,proto3" json:"sinceDeleteVersion"`
+	Limit              int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit"`
+	PageToken          string                 `protobuf:"bytes,4,opt,name=pageToken,proto3" json:"pageToken"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ListTombstonesReq) Reset() {
+	*x = ListTombstonesReq{}
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTombstonesReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTombstonesReq) ProtoMessage() {}
+
+func (x *ListTombstonesReq) ProtoReflect() protoreflect.Message {
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTombstonesReq.ProtoReflect.Descriptor instead.
+func (*ListTombstonesReq) Descriptor() ([]byte, []int) {
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ListTombstonesReq) GetConversationID() string {
+	if x != nil {
+		return x.ConversationID
+	}
+	return ""
+}
+
+func (x *ListTombstonesReq) GetSinceDeleteVersion() int64 {
+	if x != nil {
+		return x.SinceDeleteVersion
+	}
+	return 0
+}
+
+func (x *ListTombstonesReq) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListTombstonesReq) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListTombstonesResp struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Tombstones        []*MessageTombstone    `protobuf:"bytes,1,rep,name=tombstones,proto3" json:"tombstones"`
+	DeleteVersion     int64                  `protobuf:"varint,2,opt,name=deleteVersion,proto3" json:"deleteVersion"`
+	HasMore           bool                   `protobuf:"varint,3,opt,name=hasMore,proto3" json:"hasMore"`
+	NextPageToken     string                 `protobuf:"bytes,4,opt,name=nextPageToken,proto3" json:"nextPageToken"`
+	NeedsFullSnapshot bool                   `protobuf:"varint,5,opt,name=needsFullSnapshot,proto3" json:"needsFullSnapshot"`
+	ErrorCode         LifecycleErrorCode     `protobuf:"varint,6,opt,name=errorCode,proto3,enum=openim.lifecycle.LifecycleErrorCode" json:"errorCode"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ListTombstonesResp) Reset() {
+	*x = ListTombstonesResp{}
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTombstonesResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTombstonesResp) ProtoMessage() {}
+
+func (x *ListTombstonesResp) ProtoReflect() protoreflect.Message {
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTombstonesResp.ProtoReflect.Descriptor instead.
+func (*ListTombstonesResp) Descriptor() ([]byte, []int) {
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ListTombstonesResp) GetTombstones() []*MessageTombstone {
+	if x != nil {
+		return x.Tombstones
+	}
+	return nil
+}
+
+func (x *ListTombstonesResp) GetDeleteVersion() int64 {
+	if x != nil {
+		return x.DeleteVersion
+	}
+	return 0
+}
+
+func (x *ListTombstonesResp) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
+func (x *ListTombstonesResp) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *ListTombstonesResp) GetNeedsFullSnapshot() bool {
+	if x != nil {
+		return x.NeedsFullSnapshot
+	}
+	return false
+}
+
+func (x *ListTombstonesResp) GetErrorCode() LifecycleErrorCode {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return LifecycleErrorCode_LIFECYCLE_ERROR_CODE_UNSPECIFIED
+}
+
 var File_lifecycle_lifecycle_proto protoreflect.FileDescriptor
 
 const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"\n" +
-	"\x19lifecycle/lifecycle.proto\x12\x10openim.lifecycle\"\xca\x02\n" +
+	"\x19lifecycle/lifecycle.proto\x12\x10openim.lifecycle\"\xa1\x03\n" +
 	"\x1bConversationLifecyclePolicy\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12 \n" +
 	"\vownerUserID\x18\x02 \x01(\tR\vownerUserID\x12\x1e\n" +
@@ -1015,7 +1448,10 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"\rpolicyVersion\x18\x05 \x01(\x03R\rpolicyVersion\x12*\n" +
 	"\x10effectiveFromSeq\x18\x06 \x01(\x03R\x10effectiveFromSeq\x12\x1c\n" +
 	"\tupdatedAt\x18\a \x01(\x03R\tupdatedAt\x12\x18\n" +
-	"\aisGroup\x18\b \x01(\bR\aisGroup\"\xf1\x01\n" +
+	"\aisGroup\x18\b \x01(\bR\aisGroup\x123\n" +
+	"\x04mode\x18\t \x01(\x0e2\x1f.openim.lifecycle.LifecycleModeR\x04mode\x12 \n" +
+	"\vactorUserID\x18\n" +
+	" \x01(\tR\vactorUserID\"\xf1\x01\n" +
 	"\x16SetAutoDeletePolicyReq\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12\x1e\n" +
 	"\n" +
@@ -1023,11 +1459,12 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"ttlSeconds\x127\n" +
 	"\x05basis\x18\x03 \x01(\x0e2!.openim.lifecycle.ExpirationBasisR\x05basis\x124\n" +
 	"\x15expectedPolicyVersion\x18\x04 \x01(\x03R\x15expectedPolicyVersion\x12 \n" +
-	"\voperationID\x18\x05 \x01(\tR\voperationID\"\xb0\x01\n" +
+	"\voperationID\x18\x05 \x01(\tR\voperationID\"\xf4\x01\n" +
 	"\x17SetAutoDeletePolicyResp\x12E\n" +
 	"\x06policy\x18\x01 \x01(\v2-.openim.lifecycle.ConversationLifecyclePolicyR\x06policy\x12\x1a\n" +
 	"\bconflict\x18\x02 \x01(\bR\bconflict\x122\n" +
-	"\x14currentPolicyVersion\x18\x03 \x01(\x03R\x14currentPolicyVersion\"\x8c\x02\n" +
+	"\x14currentPolicyVersion\x18\x03 \x01(\x03R\x14currentPolicyVersion\x12B\n" +
+	"\terrorCode\x18\x04 \x01(\x0e2$.openim.lifecycle.LifecycleErrorCodeR\terrorCode\"\xac\x02\n" +
 	"\x11MessageExpiration\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x03R\x03seq\x12 \n" +
@@ -1037,28 +1474,33 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"acceptedAt\x12\x1c\n" +
 	"\texpiresAt\x18\x05 \x01(\x03R\texpiresAt\x127\n" +
 	"\x05basis\x18\x06 \x01(\x0e2!.openim.lifecycle.ExpirationBasisR\x05basis\x12$\n" +
-	"\rpolicyVersion\x18\a \x01(\x03R\rpolicyVersion\"\xdc\x01\n" +
+	"\rpolicyVersion\x18\a \x01(\x03R\rpolicyVersion\x12\x1e\n" +
+	"\n" +
+	"ttlSeconds\x18\b \x01(\x03R\n" +
+	"ttlSeconds\"\xdc\x01\n" +
 	"\x11DeleteMessagesReq\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12\x12\n" +
 	"\x04seqs\x18\x02 \x03(\x03R\x04seqs\x123\n" +
 	"\x05scope\x18\x03 \x01(\x0e2\x1d.openim.lifecycle.DeleteScopeR\x05scope\x12 \n" +
 	"\voperationID\x18\x04 \x01(\tR\voperationID\x124\n" +
-	"\x15expectedDeleteVersion\x18\x05 \x01(\x03R\x15expectedDeleteVersion\"\x96\x01\n" +
+	"\x15expectedDeleteVersion\x18\x05 \x01(\x03R\x15expectedDeleteVersion\"\xda\x01\n" +
 	"\x12DeleteMessagesResp\x12$\n" +
 	"\rdeleteVersion\x18\x01 \x01(\x03R\rdeleteVersion\x12 \n" +
 	"\vdeletedSeqs\x18\x02 \x03(\x03R\vdeletedSeqs\x12\x1e\n" +
 	"\n" +
 	"failedSeqs\x18\x03 \x03(\x03R\n" +
 	"failedSeqs\x12\x18\n" +
-	"\apartial\x18\x04 \x01(\bR\apartial\"\xaa\x01\n" +
+	"\apartial\x18\x04 \x01(\bR\apartial\x12B\n" +
+	"\terrorCode\x18\x05 \x01(\x0e2$.openim.lifecycle.LifecycleErrorCodeR\terrorCode\"\xaa\x01\n" +
 	"\x0fClearHistoryReq\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x123\n" +
 	"\x05scope\x18\x02 \x01(\x0e2\x1d.openim.lifecycle.DeleteScopeR\x05scope\x12 \n" +
 	"\voperationID\x18\x03 \x01(\tR\voperationID\x12\x18\n" +
-	"\aupToSeq\x18\x04 \x01(\x03R\aupToSeq\"\\\n" +
+	"\aupToSeq\x18\x04 \x01(\x03R\aupToSeq\"\xa0\x01\n" +
 	"\x10ClearHistoryResp\x12\"\n" +
 	"\fhighWaterSeq\x18\x01 \x01(\x03R\fhighWaterSeq\x12$\n" +
-	"\rdeleteVersion\x18\x02 \x01(\x03R\rdeleteVersion\"\xbd\x02\n" +
+	"\rdeleteVersion\x18\x02 \x01(\x03R\rdeleteVersion\x12B\n" +
+	"\terrorCode\x18\x03 \x01(\x0e2$.openim.lifecycle.LifecycleErrorCodeR\terrorCode\"\xbd\x02\n" +
 	"\x10MessageTombstone\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x03R\x03seq\x12 \n" +
@@ -1074,11 +1516,34 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"\rdeleteVersion\x18\x03 \x01(\x03R\rdeleteVersion\x12$\n" +
 	"\rpolicyVersion\x18\x04 \x01(\x03R\rpolicyVersion\x12\x1a\n" +
 	"\bsyncedAt\x18\x05 \x01(\x03R\bsyncedAt\x12,\n" +
-	"\x11needsFullSnapshot\x18\x06 \x01(\bR\x11needsFullSnapshot*u\n" +
+	"\x11needsFullSnapshot\x18\x06 \x01(\bR\x11needsFullSnapshot\"?\n" +
+	"\x15GetLifecyclePolicyReq\x12&\n" +
+	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\"\xa3\x01\n" +
+	"\x16GetLifecyclePolicyResp\x12E\n" +
+	"\x06policy\x18\x01 \x01(\v2-.openim.lifecycle.ConversationLifecyclePolicyR\x06policy\x12B\n" +
+	"\terrorCode\x18\x02 \x01(\x0e2$.openim.lifecycle.LifecycleErrorCodeR\terrorCode\"\x9f\x01\n" +
+	"\x11ListTombstonesReq\x12&\n" +
+	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12.\n" +
+	"\x12sinceDeleteVersion\x18\x02 \x01(\x03R\x12sinceDeleteVersion\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x1c\n" +
+	"\tpageToken\x18\x04 \x01(\tR\tpageToken\"\xb0\x02\n" +
+	"\x12ListTombstonesResp\x12B\n" +
+	"\n" +
+	"tombstones\x18\x01 \x03(\v2\".openim.lifecycle.MessageTombstoneR\n" +
+	"tombstones\x12$\n" +
+	"\rdeleteVersion\x18\x02 \x01(\x03R\rdeleteVersion\x12\x18\n" +
+	"\ahasMore\x18\x03 \x01(\bR\ahasMore\x12$\n" +
+	"\rnextPageToken\x18\x04 \x01(\tR\rnextPageToken\x12,\n" +
+	"\x11needsFullSnapshot\x18\x05 \x01(\bR\x11needsFullSnapshot\x12B\n" +
+	"\terrorCode\x18\x06 \x01(\x0e2$.openim.lifecycle.LifecycleErrorCodeR\terrorCode*u\n" +
 	"\x0fExpirationBasis\x12 \n" +
 	"\x1cEXPIRATION_BASIS_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bEXPIRATION_BASIS_AFTER_SEND\x10\x01\x12\x1f\n" +
-	"\x1bEXPIRATION_BASIS_AFTER_READ\x10\x02*c\n" +
+	"\x1bEXPIRATION_BASIS_AFTER_READ\x10\x02*l\n" +
+	"\rLifecycleMode\x12\x1e\n" +
+	"\x1aLIFECYCLE_MODE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17LIFECYCLE_MODE_DISABLED\x10\x01\x12\x1e\n" +
+	"\x1aLIFECYCLE_MODE_AUTO_DELETE\x10\x02*c\n" +
 	"\vDeleteScope\x12\x1c\n" +
 	"\x18DELETE_SCOPE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13DELETE_SCOPE_FOR_ME\x10\x01\x12\x1d\n" +
@@ -1090,7 +1555,16 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"\x15DELETE_REASON_REVOKED\x10\x03\x12\x19\n" +
 	"\x15DELETE_REASON_CLEARED\x10\x04\x12!\n" +
 	"\x1dDELETE_REASON_ACCOUNT_DELETED\x10\x05\x12\x1b\n" +
-	"\x17DELETE_REASON_MIGRATION\x10\x06B)Z'github.com/openimsdk/protocol/lifecycleb\x06proto3"
+	"\x17DELETE_REASON_MIGRATION\x10\x06*\xe0\x02\n" +
+	"\x12LifecycleErrorCode\x12$\n" +
+	" LIFECYCLE_ERROR_CODE_UNSPECIFIED\x10\x00\x12*\n" +
+	"&LIFECYCLE_ERROR_CODE_PERMISSION_DENIED\x10\x01\x12)\n" +
+	"%LIFECYCLE_ERROR_CODE_INVALID_ARGUMENT\x10\x02\x12&\n" +
+	"\"LIFECYCLE_ERROR_CODE_STALE_VERSION\x10\x03\x12\"\n" +
+	"\x1eLIFECYCLE_ERROR_CODE_NOT_FOUND\x10\x04\x12(\n" +
+	"$LIFECYCLE_ERROR_CODE_BATCH_TOO_LARGE\x10\x05\x12*\n" +
+	"&LIFECYCLE_ERROR_CODE_SCOPE_NOT_ALLOWED\x10\x06\x12+\n" +
+	"'LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT\x10\aB)Z'github.com/openimsdk/protocol/lifecycleb\x06proto3"
 
 var (
 	file_lifecycle_lifecycle_proto_rawDescOnce sync.Once
@@ -1104,37 +1578,51 @@ func file_lifecycle_lifecycle_proto_rawDescGZIP() []byte {
 	return file_lifecycle_lifecycle_proto_rawDescData
 }
 
-var file_lifecycle_lifecycle_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_lifecycle_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_lifecycle_lifecycle_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_lifecycle_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_lifecycle_lifecycle_proto_goTypes = []any{
 	(ExpirationBasis)(0),                // 0: openim.lifecycle.ExpirationBasis
-	(DeleteScope)(0),                    // 1: openim.lifecycle.DeleteScope
-	(DeleteReason)(0),                   // 2: openim.lifecycle.DeleteReason
-	(*ConversationLifecyclePolicy)(nil), // 3: openim.lifecycle.ConversationLifecyclePolicy
-	(*SetAutoDeletePolicyReq)(nil),      // 4: openim.lifecycle.SetAutoDeletePolicyReq
-	(*SetAutoDeletePolicyResp)(nil),     // 5: openim.lifecycle.SetAutoDeletePolicyResp
-	(*MessageExpiration)(nil),           // 6: openim.lifecycle.MessageExpiration
-	(*DeleteMessagesReq)(nil),           // 7: openim.lifecycle.DeleteMessagesReq
-	(*DeleteMessagesResp)(nil),          // 8: openim.lifecycle.DeleteMessagesResp
-	(*ClearHistoryReq)(nil),             // 9: openim.lifecycle.ClearHistoryReq
-	(*ClearHistoryResp)(nil),            // 10: openim.lifecycle.ClearHistoryResp
-	(*MessageTombstone)(nil),            // 11: openim.lifecycle.MessageTombstone
-	(*LifecycleSyncCursor)(nil),         // 12: openim.lifecycle.LifecycleSyncCursor
+	(LifecycleMode)(0),                  // 1: openim.lifecycle.LifecycleMode
+	(DeleteScope)(0),                    // 2: openim.lifecycle.DeleteScope
+	(DeleteReason)(0),                   // 3: openim.lifecycle.DeleteReason
+	(LifecycleErrorCode)(0),             // 4: openim.lifecycle.LifecycleErrorCode
+	(*ConversationLifecyclePolicy)(nil), // 5: openim.lifecycle.ConversationLifecyclePolicy
+	(*SetAutoDeletePolicyReq)(nil),      // 6: openim.lifecycle.SetAutoDeletePolicyReq
+	(*SetAutoDeletePolicyResp)(nil),     // 7: openim.lifecycle.SetAutoDeletePolicyResp
+	(*MessageExpiration)(nil),           // 8: openim.lifecycle.MessageExpiration
+	(*DeleteMessagesReq)(nil),           // 9: openim.lifecycle.DeleteMessagesReq
+	(*DeleteMessagesResp)(nil),          // 10: openim.lifecycle.DeleteMessagesResp
+	(*ClearHistoryReq)(nil),             // 11: openim.lifecycle.ClearHistoryReq
+	(*ClearHistoryResp)(nil),            // 12: openim.lifecycle.ClearHistoryResp
+	(*MessageTombstone)(nil),            // 13: openim.lifecycle.MessageTombstone
+	(*LifecycleSyncCursor)(nil),         // 14: openim.lifecycle.LifecycleSyncCursor
+	(*GetLifecyclePolicyReq)(nil),       // 15: openim.lifecycle.GetLifecyclePolicyReq
+	(*GetLifecyclePolicyResp)(nil),      // 16: openim.lifecycle.GetLifecyclePolicyResp
+	(*ListTombstonesReq)(nil),           // 17: openim.lifecycle.ListTombstonesReq
+	(*ListTombstonesResp)(nil),          // 18: openim.lifecycle.ListTombstonesResp
 }
 var file_lifecycle_lifecycle_proto_depIdxs = []int32{
-	0, // 0: openim.lifecycle.ConversationLifecyclePolicy.basis:type_name -> openim.lifecycle.ExpirationBasis
-	0, // 1: openim.lifecycle.SetAutoDeletePolicyReq.basis:type_name -> openim.lifecycle.ExpirationBasis
-	3, // 2: openim.lifecycle.SetAutoDeletePolicyResp.policy:type_name -> openim.lifecycle.ConversationLifecyclePolicy
-	0, // 3: openim.lifecycle.MessageExpiration.basis:type_name -> openim.lifecycle.ExpirationBasis
-	1, // 4: openim.lifecycle.DeleteMessagesReq.scope:type_name -> openim.lifecycle.DeleteScope
-	1, // 5: openim.lifecycle.ClearHistoryReq.scope:type_name -> openim.lifecycle.DeleteScope
-	1, // 6: openim.lifecycle.MessageTombstone.scope:type_name -> openim.lifecycle.DeleteScope
-	2, // 7: openim.lifecycle.MessageTombstone.reason:type_name -> openim.lifecycle.DeleteReason
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	0,  // 0: openim.lifecycle.ConversationLifecyclePolicy.basis:type_name -> openim.lifecycle.ExpirationBasis
+	1,  // 1: openim.lifecycle.ConversationLifecyclePolicy.mode:type_name -> openim.lifecycle.LifecycleMode
+	0,  // 2: openim.lifecycle.SetAutoDeletePolicyReq.basis:type_name -> openim.lifecycle.ExpirationBasis
+	5,  // 3: openim.lifecycle.SetAutoDeletePolicyResp.policy:type_name -> openim.lifecycle.ConversationLifecyclePolicy
+	4,  // 4: openim.lifecycle.SetAutoDeletePolicyResp.errorCode:type_name -> openim.lifecycle.LifecycleErrorCode
+	0,  // 5: openim.lifecycle.MessageExpiration.basis:type_name -> openim.lifecycle.ExpirationBasis
+	2,  // 6: openim.lifecycle.DeleteMessagesReq.scope:type_name -> openim.lifecycle.DeleteScope
+	4,  // 7: openim.lifecycle.DeleteMessagesResp.errorCode:type_name -> openim.lifecycle.LifecycleErrorCode
+	2,  // 8: openim.lifecycle.ClearHistoryReq.scope:type_name -> openim.lifecycle.DeleteScope
+	4,  // 9: openim.lifecycle.ClearHistoryResp.errorCode:type_name -> openim.lifecycle.LifecycleErrorCode
+	2,  // 10: openim.lifecycle.MessageTombstone.scope:type_name -> openim.lifecycle.DeleteScope
+	3,  // 11: openim.lifecycle.MessageTombstone.reason:type_name -> openim.lifecycle.DeleteReason
+	5,  // 12: openim.lifecycle.GetLifecyclePolicyResp.policy:type_name -> openim.lifecycle.ConversationLifecyclePolicy
+	4,  // 13: openim.lifecycle.GetLifecyclePolicyResp.errorCode:type_name -> openim.lifecycle.LifecycleErrorCode
+	13, // 14: openim.lifecycle.ListTombstonesResp.tombstones:type_name -> openim.lifecycle.MessageTombstone
+	4,  // 15: openim.lifecycle.ListTombstonesResp.errorCode:type_name -> openim.lifecycle.LifecycleErrorCode
+	16, // [16:16] is the sub-list for method output_type
+	16, // [16:16] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_lifecycle_lifecycle_proto_init() }
@@ -1147,8 +1635,8 @@ func file_lifecycle_lifecycle_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lifecycle_lifecycle_proto_rawDesc), len(file_lifecycle_lifecycle_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   10,
+			NumEnums:      5,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

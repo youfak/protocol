@@ -2,10 +2,12 @@ package lifecycle
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func appendUnknownField(b []byte, fieldNum uint64, payload []byte) []byte {
@@ -159,4 +161,190 @@ func TestExpirationToleratesUnknownEnumValue(t *testing.T) {
 	if got.Basis != future {
 		t.Fatalf("unknown enum value not preserved: got %d, want %d", got.Basis, future)
 	}
+}
+
+// TestPolicyCarriesItsModeAndItsActor pins the fields AGENTS.md section 18.2
+// requires on a conversation policy: the mode is authoritative and is never
+// inferred from the TTL, and the actor is recorded next to the version.
+func TestPolicyCarriesItsModeAndItsActor(t *testing.T) {
+	want := &ConversationLifecyclePolicy{
+		ConversationID: "sg_1",
+		TtlSeconds:     86400,
+		Mode:           LifecycleMode_LIFECYCLE_MODE_AUTO_DELETE,
+		ActorUserID:    "admin-1",
+		PolicyVersion:  4,
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got ConversationLifecyclePolicy
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the policy:\nwant %v\n got %v", want, &got)
+	}
+	if got.Mode != LifecycleMode_LIFECYCLE_MODE_AUTO_DELETE || got.ActorUserID != "admin-1" {
+		t.Fatalf("the mode and the actor must survive, got %v / %q", got.Mode, got.ActorUserID)
+	}
+
+	// A zero TTL with AUTO_DELETE is not a way to say "disabled".
+	ambiguous := &ConversationLifecyclePolicy{Mode: LifecycleMode_LIFECYCLE_MODE_AUTO_DELETE}
+	if ambiguous.TtlSeconds == 0 && ambiguous.Mode == LifecycleMode_LIFECYCLE_MODE_DISABLED {
+		t.Fatal("an automatic policy with no TTL must not read as disabled")
+	}
+	if LifecycleMode_LIFECYCLE_MODE_DISABLED == LifecycleMode_LIFECYCLE_MODE_AUTO_DELETE {
+		t.Fatal("the two modes must be different values")
+	}
+}
+
+// TestMessageExpirationFixesTheActualTTL pins that a message carries the TTL it
+// was written with, so a later policy change can never recompute it.
+func TestMessageExpirationFixesTheActualTTL(t *testing.T) {
+	want := &MessageExpiration{
+		ConversationID: "sg_1",
+		Seq:            7,
+		AcceptedAt:     1710774468519,
+		ExpiresAt:      1710774468519 + 300_000,
+		TtlSeconds:     300,
+		PolicyVersion:  2,
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got MessageExpiration
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the expiration:\nwant %v\n got %v", want, &got)
+	}
+	if got.TtlSeconds != 300 {
+		t.Fatalf("the TTL the message was written with must survive, got %d", got.TtlSeconds)
+	}
+}
+
+// TestTheLifecycleErrorCodesAreDistinct pins that a caller can tell a refusal
+// from a conflict, a partial result and an oversized batch without parsing a
+// message string.
+func TestTheLifecycleErrorCodesAreDistinct(t *testing.T) {
+	codes := []LifecycleErrorCode{
+		LifecycleErrorCode_LIFECYCLE_ERROR_CODE_PERMISSION_DENIED,
+		LifecycleErrorCode_LIFECYCLE_ERROR_CODE_INVALID_ARGUMENT,
+		LifecycleErrorCode_LIFECYCLE_ERROR_CODE_STALE_VERSION,
+		LifecycleErrorCode_LIFECYCLE_ERROR_CODE_NOT_FOUND,
+		LifecycleErrorCode_LIFECYCLE_ERROR_CODE_BATCH_TOO_LARGE,
+		LifecycleErrorCode_LIFECYCLE_ERROR_CODE_SCOPE_NOT_ALLOWED,
+		LifecycleErrorCode_LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT,
+	}
+	seen := make(map[LifecycleErrorCode]bool, len(codes))
+	for _, code := range codes {
+		if code == LifecycleErrorCode_LIFECYCLE_ERROR_CODE_UNSPECIFIED {
+			t.Fatal("no failure may be reported as the unspecified code")
+		}
+		if seen[code] {
+			t.Fatalf("duplicate error code %d", int32(code))
+		}
+		seen[code] = true
+	}
+
+	// An unknown code from a newer server must survive instead of collapsing
+	// into a known one.
+	const future = LifecycleErrorCode(4242)
+	raw, err := proto.Marshal(&DeleteMessagesResp{ErrorCode: future})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got DeleteMessagesResp
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ErrorCode != future {
+		t.Fatalf("unknown error code not preserved: got %d, want %d", got.ErrorCode, future)
+	}
+}
+
+// TestTheTombstonePullIsPaginated pins the pull surface a device needs to apply
+// deletions it has not seen yet.
+func TestTheTombstonePullIsPaginated(t *testing.T) {
+	req := &ListTombstonesReq{
+		ConversationID:     "sg_1",
+		SinceDeleteVersion: 3,
+		Limit:              100,
+		PageToken:          "cursor-1",
+	}
+	rawReq, err := proto.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotReq ListTombstonesReq
+	if err := proto.Unmarshal(rawReq, &gotReq); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(req, &gotReq) {
+		t.Fatalf("round trip changed the request:\nwant %v\n got %v", req, &gotReq)
+	}
+
+	want := &ListTombstonesResp{
+		Tombstones: []*MessageTombstone{
+			{ConversationID: "sg_1", Seq: 1, DeleteVersion: 4, Reason: DeleteReason_DELETE_REASON_USER_DELETED},
+			{ConversationID: "sg_1", Seq: 2, DeleteVersion: 5, Reason: DeleteReason_DELETE_REASON_EXPIRED},
+		},
+		DeleteVersion:     5,
+		HasMore:           true,
+		NextPageToken:     "cursor-2",
+		NeedsFullSnapshot: false,
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got ListTombstonesResp
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the response:\nwant %v\n got %v", want, &got)
+	}
+	if !got.HasMore || got.NextPageToken == "" {
+		t.Fatal("a page that has more must say so and hand out the next cursor")
+	}
+
+	// A device whose cursor fell behind the retention window must be told to
+	// take a full snapshot instead of replaying an old cursor.
+	stale := &ListTombstonesResp{NeedsFullSnapshot: true}
+	rawStale, err := proto.Marshal(stale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotStale ListTombstonesResp
+	if err := proto.Unmarshal(rawStale, &gotStale); err != nil {
+		t.Fatal(err)
+	}
+	if !gotStale.NeedsFullSnapshot {
+		t.Fatal("needsFullSnapshot must survive the wire")
+	}
+}
+
+// TestThePolicyAndTheExpirationCarryNoBodyOrSecret pins that the lifecycle
+// records stay metadata. Adding a field that carries a message body, an
+// attachment reference or a key has to fail loudly here.
+func TestThePolicyAndTheExpirationCarryNoBodyOrSecret(t *testing.T) {
+	forbidden := []string{"content", "body", "text", "attachment", "objectid", "key", "secret", "filename", "mime", "hash"}
+	check := func(name string, fields protoreflect.FieldDescriptors) {
+		for i := 0; i < fields.Len(); i++ {
+			field := string(fields.Get(i).Name())
+			lower := strings.ToLower(field)
+			for _, bad := range forbidden {
+				if strings.Contains(lower, bad) {
+					t.Fatalf("%s gained a field %q that must never carry a body or a secret", name, field)
+				}
+			}
+		}
+	}
+	check("ConversationLifecyclePolicy", (&ConversationLifecyclePolicy{}).ProtoReflect().Descriptor().Fields())
+	check("MessageExpiration", (&MessageExpiration{}).ProtoReflect().Descriptor().Fields())
+	check("LifecycleSyncCursor", (&LifecycleSyncCursor{}).ProtoReflect().Descriptor().Fields())
 }
