@@ -1,6 +1,7 @@
 syntax = "proto3";
 package openim.sdkws;
 
+import "attachment/attachment.proto";
 import "wrapperspb/wrapperspb.proto";
 
 option go_package = "github.com/openimsdk/protocol/sdkws";
@@ -196,6 +197,23 @@ message MsgData {
   repeated string atUserIDList = 21;
   string attachedInfo = 22;
   string ex = 23;
+  // Server-visible references to the encrypted attachments of this message
+  // (AGENTS.md section 16, ADR 0009).
+  //
+  // The list is outside `content`, which carries the end-to-end encrypted
+  // body: the server needs the references in order to authorize a download, to
+  // expire an attachment together with the message and to reclaim an object
+  // once no reference remains. It must never carry an attachment key, an
+  // original file name, an original MIME type, a plaintext hash or a media
+  // property; those travel inside the encrypted body only.
+  //
+  // A recipient must verify that every descriptor agrees with the attachment
+  // description inside the decrypted body, and must reject a mismatch: the two
+  // are bound by an authenticated construction, not by this field.
+  //
+  // Field 13 is a pre-existing gap in the upstream baseline. This module does
+  // not claim it.
+  repeated openim.attachment.AttachmentDescriptor attachments = 24;
 }
 message PushMessages {
   map<string, PullMsgs> msgs = 1;

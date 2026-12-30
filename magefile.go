@@ -59,6 +59,7 @@ const (
 // used to be missing here, which meant `mage go` silently skipped
 // statistics/statistics.pb.go.
 var protoModules = []string{
+	"attachment",
 	"auth",
 	"capability",
 	"conversation",

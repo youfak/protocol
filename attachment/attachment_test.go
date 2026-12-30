@@ -1,0 +1,287 @@
+package attachment
+
+import (
+	"bytes"
+	"testing"
+
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+// allowedFields is the complete, reviewed field set of this module.
+//
+// AGENTS.md section 16 requires the attachment key, the original file name, the
+// original MIME type, the plaintext hash and every media property to stay
+// inside the end-to-end encrypted body. The guard below therefore fails on any
+// new field and on any new message, so that adding one is a deliberate,
+// reviewed change rather than an accident.
+var allowedFields = map[string][]string{
+	"AttachmentDescriptor":     {"objectID", "containerVersion", "ciphertextLength", "chunkSize", "role", "derivedFromObjectID"},
+	"AttachmentKeyValues":      {"key", "values"},
+	"AttachmentSignPart":       {"partNumber", "url", "query", "header"},
+	"AttachmentAuthSignParts":  {"url", "query", "header", "parts"},
+	"InitiateE2EEUploadReq":    {"objectID", "containerVersion", "ciphertextLength", "chunkSize", "partSize", "maxParts", "ciphertextChecksum", "checksumAlgorithm", "operationID"},
+	"InitiateE2EEUploadResp":   {"objectID", "uploadID", "partSize", "sign", "expireTime"},
+	"SignE2EEUploadPartsReq":   {"uploadID", "partNumbers", "operationID"},
+	"SignE2EEUploadPartsResp":  {"url", "query", "header", "parts", "expireTime"},
+	"CompleteE2EEUploadReq":    {"uploadID", "parts", "ciphertextChecksum", "operationID"},
+	"CompleteE2EEUploadResp":   {"objectID", "ciphertextLength", "completedAt", "unreferencedExpiresAt"},
+	"AbortE2EEUploadReq":       {"uploadID", "operationID"},
+	"AbortE2EEUploadResp":      {},
+	"GetE2EEAttachmentURLReq":  {"objectID", "operationID"},
+	"GetE2EEAttachmentURLResp": {"objectID", "url", "expireTime", "ciphertextLength"},
+}
+
+// stableFieldNumbers pins the wire numbers of the messages a released build
+// may already have written. A field number must never be reassigned.
+var stableFieldNumbers = map[string]map[string]int32{
+	"AttachmentDescriptor": {
+		"objectID":            1,
+		"containerVersion":    2,
+		"ciphertextLength":    3,
+		"chunkSize":           4,
+		"role":                5,
+		"derivedFromObjectID": 6,
+	},
+	"InitiateE2EEUploadReq": {
+		"objectID":           1,
+		"containerVersion":   2,
+		"ciphertextLength":   3,
+		"chunkSize":          4,
+		"partSize":           5,
+		"maxParts":           6,
+		"ciphertextChecksum": 7,
+		"checksumAlgorithm":  8,
+		"operationID":        9,
+	},
+	"CompleteE2EEUploadReq": {
+		"uploadID":           1,
+		"parts":              2,
+		"ciphertextChecksum": 3,
+		"operationID":        4,
+	},
+	"GetE2EEAttachmentURLReq": {
+		"objectID":    1,
+		"operationID": 2,
+	},
+	"GetE2EEAttachmentURLResp": {
+		"objectID":         1,
+		"url":              2,
+		"expireTime":       3,
+		"ciphertextLength": 4,
+	},
+}
+
+func TestModuleCarriesOnlyReviewedFields(t *testing.T) {
+	messages := File_attachment_attachment_proto.Messages()
+	seen := make(map[string]bool, messages.Len())
+	for i := 0; i < messages.Len(); i++ {
+		message := messages.Get(i)
+		name := string(message.Name())
+		want, ok := allowedFields[name]
+		if !ok {
+			t.Fatalf("message %q is new; review it against AGENTS.md section 16 and add it to allowedFields before it can ship", name)
+		}
+		seen[name] = true
+
+		got := make(map[string]bool, message.Fields().Len())
+		for j := 0; j < message.Fields().Len(); j++ {
+			got[string(message.Fields().Get(j).Name())] = true
+		}
+		for _, field := range want {
+			if !got[field] {
+				t.Errorf("message %q lost field %q", name, field)
+			}
+			delete(got, field)
+		}
+		for field := range got {
+			t.Errorf("message %q gained field %q; an attachment key, an original file name, an original MIME type, a plaintext hash and every media property must stay inside the encrypted body", name, field)
+		}
+	}
+	for name := range allowedFields {
+		if !seen[name] {
+			t.Errorf("message %q disappeared from the module", name)
+		}
+	}
+}
+
+func TestFieldNumbersAreStable(t *testing.T) {
+	for messageName, fields := range stableFieldNumbers {
+		message := File_attachment_attachment_proto.Messages().ByName(protoreflect.Name(messageName))
+		if message == nil {
+			t.Fatalf("message %q is missing", messageName)
+		}
+		for fieldName, want := range fields {
+			field := message.Fields().ByName(protoreflect.Name(fieldName))
+			if field == nil {
+				t.Fatalf("%s.%s is missing", messageName, fieldName)
+			}
+			if got := int32(field.Number()); got != want {
+				t.Errorf("%s.%s has field number %d, want %d; a field number must never be reassigned", messageName, fieldName, got, want)
+			}
+		}
+	}
+}
+
+func TestDescriptorRoundTrip(t *testing.T) {
+	want := &AttachmentDescriptor{
+		ObjectID:            "obj-3f9a1c7e5b2d4068",
+		ContainerVersion:    AttachmentContainerVersion_ATTACHMENT_CONTAINER_VERSION_E2AT_V1,
+		CiphertextLength:    214,
+		ChunkSize:           65536,
+		Role:                AttachmentRole_ATTACHMENT_ROLE_ORIGINAL,
+		DerivedFromObjectID: "",
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got AttachmentDescriptor
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the descriptor:\nwant %v\n got %v", want, &got)
+	}
+}
+
+func TestDerivedObjectReferencesItsOriginal(t *testing.T) {
+	thumbnail := &AttachmentDescriptor{
+		ObjectID:            "obj-thumb",
+		ContainerVersion:    AttachmentContainerVersion_ATTACHMENT_CONTAINER_VERSION_E2AT_V1,
+		CiphertextLength:    1024,
+		ChunkSize:           65536,
+		Role:                AttachmentRole_ATTACHMENT_ROLE_THUMBNAIL,
+		DerivedFromObjectID: "obj-original",
+	}
+	raw, err := proto.Marshal(thumbnail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got AttachmentDescriptor
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.DerivedFromObjectID != "obj-original" {
+		t.Fatalf("derived object lost its original: %q", got.DerivedFromObjectID)
+	}
+}
+
+func TestDescriptorPreservesUnknownFields(t *testing.T) {
+	raw, err := proto.Marshal(&AttachmentDescriptor{ObjectID: "obj-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("added by a newer client")
+	out := protowire.AppendVarint(nil, 999<<3|2)
+	out = protowire.AppendVarint(out, uint64(len(payload)))
+	out = append(out, payload...)
+	raw = append(raw, out...)
+
+	var got AttachmentDescriptor
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ObjectID != "obj-1" {
+		t.Fatalf("known field lost: %q", got.ObjectID)
+	}
+	if !bytes.Contains(got.ProtoReflect().GetUnknown(), payload) {
+		t.Fatal("unknown field was dropped; an older build must preserve it")
+	}
+}
+
+func TestDescriptorToleratesUnknownEnumValues(t *testing.T) {
+	const futureVersion = AttachmentContainerVersion(4242)
+	const futureRole = AttachmentRole(4242)
+	want := &AttachmentDescriptor{
+		ObjectID:         "obj-1",
+		ContainerVersion: futureVersion,
+		Role:             futureRole,
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got AttachmentDescriptor
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ContainerVersion != futureVersion {
+		t.Fatalf("unknown container version not preserved: got %d, want %d", got.ContainerVersion, futureVersion)
+	}
+	if got.Role != futureRole {
+		t.Fatalf("unknown role not preserved: got %d, want %d", got.Role, futureRole)
+	}
+}
+
+func TestContainerVersionsAndRolesAreDistinct(t *testing.T) {
+	if AttachmentContainerVersion_ATTACHMENT_CONTAINER_VERSION_UNSPECIFIED == AttachmentContainerVersion_ATTACHMENT_CONTAINER_VERSION_E2AT_V1 {
+		t.Fatal("an unspecified container version must not collapse into a real one")
+	}
+	roles := []AttachmentRole{
+		AttachmentRole_ATTACHMENT_ROLE_ORIGINAL,
+		AttachmentRole_ATTACHMENT_ROLE_THUMBNAIL,
+		AttachmentRole_ATTACHMENT_ROLE_COVER,
+		AttachmentRole_ATTACHMENT_ROLE_WAVEFORM,
+	}
+	seen := make(map[AttachmentRole]bool, len(roles))
+	for _, role := range roles {
+		if seen[role] {
+			t.Fatalf("role %d is duplicated; garbage collection could not tell the objects apart", role)
+		}
+		seen[role] = true
+	}
+}
+
+func TestUploadRequestRoundTrip(t *testing.T) {
+	want := &InitiateE2EEUploadReq{
+		ObjectID:           "obj-1",
+		ContainerVersion:   AttachmentContainerVersion_ATTACHMENT_CONTAINER_VERSION_E2AT_V1,
+		CiphertextLength:   214,
+		ChunkSize:          65536,
+		PartSize:           5 * 1024 * 1024,
+		MaxParts:           32,
+		CiphertextChecksum: []byte{1, 2, 3, 4},
+		ChecksumAlgorithm:  "sha256",
+		OperationID:        "op-1",
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got InitiateE2EEUploadReq
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the request:\nwant %v\n got %v", want, &got)
+	}
+}
+
+func TestServiceExposesTheReviewedRPCs(t *testing.T) {
+	services := File_attachment_attachment_proto.Services()
+	if services.Len() != 1 {
+		t.Fatalf("the module declares %d services, want exactly 1", services.Len())
+	}
+	service := services.Get(0)
+	if string(service.Name()) != "AttachmentService" {
+		t.Fatalf("service is %q, want AttachmentService", service.Name())
+	}
+	want := []string{
+		"InitiateE2EEUpload",
+		"SignE2EEUploadParts",
+		"CompleteE2EEUpload",
+		"AbortE2EEUpload",
+		"GetE2EEAttachmentURL",
+	}
+	methods := service.Methods()
+	if methods.Len() != len(want) {
+		t.Fatalf("the service declares %d methods, want %d", methods.Len(), len(want))
+	}
+	for _, name := range want {
+		if methods.ByName(protoreflect.Name(name)) == nil {
+			t.Errorf("the service lost the %q method", name)
+		}
+	}
+}

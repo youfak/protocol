@@ -1,0 +1,327 @@
+syntax = "proto3";
+package openim.attachment;
+
+option go_package = "github.com/openimsdk/protocol/attachment";
+
+// Encrypted attachment references, the E2EE attachment upload protocol and
+// the download credential (AGENTS.md section 16, ADR 0009).
+//
+// An attachment is encrypted on the client before it is uploaded, under a
+// fresh random key per object, and the object storage holds ciphertext only.
+// This module carries exactly what the server needs in order to store,
+// authorize, expire and reclaim that ciphertext, and nothing else.
+//
+// # What this module must never carry
+//
+// The following stay inside the end-to-end encrypted message body and must
+// never appear in any message, field, enum or RPC of this module:
+//
+//   * the attachment decryption key;
+//   * the original file name and the original file extension;
+//   * the original MIME type;
+//   * the original plaintext hash, or any plaintext checksum;
+//   * image and video properties, EXIF, dimensions and duration;
+//   * thumbnail, cover and waveform content;
+//   * any other private file metadata.
+//
+// They must equally never appear in an object name, an object path, a URL, a
+// query string, an HTTP header, a Content-Disposition value, object storage
+// custom metadata, a log line, a database column or a monitoring label.
+// Object storage is addressed with a uniform
+// `Content-Type: application/octet-stream`.
+//
+// # Why the object reference is visible to the server
+//
+// AGENTS.md section 16 requires permission-controlled, time-limited access to
+// objects, and physical garbage collection only once the references, the
+// permissions and the retention policy have been confirmed. A server that
+// cannot see which object belongs to which message can do none of that: it
+// could neither authorize a download nor reclaim an object when the message
+// is deleted. The reference is therefore visible, and it is kept to the
+// minimum. Everything that can be derived from a field that already exists is
+// not repeated here: the conversation, the sender and the sequence number
+// come from the enclosing message, and the attachment lifecycle is derived
+// from the message lifecycle rather than duplicated in the descriptor.
+//
+// # Authenticated binding
+//
+// The external reference in `AttachmentDescriptor` and the attachment
+// description inside the encrypted body must be bound to each other by an
+// authenticated construction, and the recipient must verify that the two
+// agree. The associated data of the container must cover at least: the
+// objectID, the container version, the chunk size, the ciphertext length, the
+// conversation ID, the sender user ID, the sender device ID and the position
+// of the attachment inside the message. The encoding must be a reviewed,
+// versioned and deterministic one; a protobuf serialization must never be
+// used, because different runtimes do not produce identical bytes
+// (AGENTS.md section 7.2).
+//
+// The exact byte encoding and its cross-language golden vectors are a
+// deliverable of the upload wiring, not of this protocol definition. Until
+// they exist, no client may upload an attachment.
+//
+// # No downgrade
+//
+// An E2EE conversation must use this upload protocol. A client must never
+// fall back to the legacy plaintext upload path because of a client version,
+// a network error, an encryption failure, an unsupported interface or a
+// failed upload, and every upload entry point must pass through the SDK Core
+// security policy (AGENTS.md section 9).
+//
+// # Resume safety
+//
+// Resuming an upload re-sends the SAME ciphertext bytes. If the source file
+// changed, or the container was lost, the client must discard the container
+// and start a new one with a fresh key and a fresh nonce prefix: reusing a
+// key and a nonce prefix over different plaintext is a nonce reuse.
+//
+// This module is additive: no existing message, field number or enum value in
+// any other module is changed by it.
+
+// Container format of an uploaded ciphertext.
+//
+// The value identifies a format; it is never a negotiation. An unspecified or
+// unknown version must be refused, and a deployment must never fall back to
+// treating an object as plaintext.
+//
+// Values from 2 upwards are unassigned on purpose: they are the extension
+// space for future container formats.
+enum AttachmentContainerVersion {
+  ATTACHMENT_CONTAINER_VERSION_UNSPECIFIED = 0;
+  // e2ee-crypto-core container format version 1: STREAM (`aead::stream`,
+  // `StreamBE32`) over ChaCha20-Poly1305, with a 16 byte header carrying the
+  // magic "E2AT". See `e2ee-crypto-core/docs/attachment-format.md`.
+  ATTACHMENT_CONTAINER_VERSION_E2AT_V1 = 1;
+}
+
+// Role of one object inside a logical attachment.
+//
+// A thumbnail, a cover and a waveform are separate objects with their own
+// keys, and they are encrypted on the client exactly like an original.
+//
+// Values from 5 upwards are unassigned on purpose: they are the extension
+// space for future media types and derived objects.
+enum AttachmentRole {
+  ATTACHMENT_ROLE_UNSPECIFIED = 0;
+  ATTACHMENT_ROLE_ORIGINAL = 1;
+  ATTACHMENT_ROLE_THUMBNAIL = 2;
+  ATTACHMENT_ROLE_COVER = 3;
+  ATTACHMENT_ROLE_WAVEFORM = 4;
+}
+
+// Server-visible reference to one encrypted attachment object.
+//
+// It rides on the message, outside the encrypted body, so that the server can
+// authorize a download, expire the attachment with the message and reclaim
+// the object once no reference remains. It carries no key, no file name, no
+// MIME type, no plaintext hash and no media property.
+message AttachmentDescriptor {
+  // Random, unpredictable object reference.
+  //
+  // It must never be derived from the file name, the plaintext, a plaintext
+  // hash, the size, the MIME type or any other property of the attachment: a
+  // reference that encodes a property leaks that property to the server and
+  // to anyone who can enumerate objects.
+  //
+  // The server records the uploader as the owner and refuses a reference that
+  // already belongs to another account, so a client can never reference an
+  // object that another user uploaded.
+  string objectID = 1;
+
+  // Container format of the uploaded ciphertext. A recipient that does not
+  // understand the version must refuse the attachment.
+  AttachmentContainerVersion containerVersion = 2;
+
+  // Length of the ciphertext in bytes, which is the object size the server
+  // must expect. The plaintext length is deliberately not disclosed.
+  int64 ciphertextLength = 3;
+
+  // Plaintext bytes per non-final chunk of the container. It is required to
+  // parse the framing and is authenticated by the container itself.
+  uint32 chunkSize = 4;
+
+  // Role of this object inside one logical attachment.
+  AttachmentRole role = 5;
+
+  // For a derived object: the objectID of the original it was derived from.
+  // Empty for an original.
+  //
+  // It exists so that garbage collection can reclaim a derived object
+  // together with its original. It must reference an object of the same
+  // attachment, and the server must reject a reference that crosses
+  // attachments or accounts.
+  string derivedFromObjectID = 6;
+}
+
+// Signed transfer parameters of an E2EE upload.
+//
+// The shapes mirror `third.AuthSignParts` so that the server can reuse the
+// same object storage, multipart transfer, upload scheduling and resume
+// infrastructure. They are declared here instead of imported because
+// `sdkws` imports this module, and importing `third` would create an import
+// cycle (`sdkws` -> `attachment` -> `third` -> `sdkws`).
+message AttachmentKeyValues {
+  string key = 1;
+  repeated string values = 2;
+}
+
+message AttachmentSignPart {
+  int32 partNumber = 1;
+  string url = 2;
+  repeated AttachmentKeyValues query = 3;
+  repeated AttachmentKeyValues header = 4;
+}
+
+message AttachmentAuthSignParts {
+  string url = 1;
+  repeated AttachmentKeyValues query = 2;
+  repeated AttachmentKeyValues header = 3;
+  repeated AttachmentSignPart parts = 4;
+}
+
+// Starts an E2EE attachment upload.
+//
+// The request deliberately has no file name, no content type, no file path
+// and no plaintext hash. Nulling those fields on the legacy request is not an
+// acceptable substitute: the legacy request stays in place for existing
+// business, and an E2EE conversation must use this one.
+message InitiateE2EEUploadReq {
+  // Client-proposed random, unpredictable object reference, subject to the
+  // rules of `AttachmentDescriptor.objectID`.
+  //
+  // The client must know the reference before it encrypts, because the
+  // reference is part of the authenticated binding of the container. The
+  // server validates the format, refuses a reference that already exists and
+  // records the caller as the owner.
+  string objectID = 1;
+
+  AttachmentContainerVersion containerVersion = 2;
+
+  // Length of the ciphertext in bytes. It is known before encryption, because
+  // the container length is a function of the plaintext length and the chunk
+  // size.
+  int64 ciphertextLength = 3;
+
+  // Plaintext bytes per non-final chunk of the container.
+  uint32 chunkSize = 4;
+
+  // Requested size of one transfer part. It is a transport parameter and is
+  // unrelated to the container chunk size.
+  int64 partSize = 5;
+
+  // Upper bound on the number of transfer parts.
+  int32 maxParts = 6;
+
+  // Checksum of the CIPHERTEXT, used only to check that the transfer
+  // completed.
+  //
+  // It must never be a plaintext hash, and it must never be used for
+  // deduplication: deduplicating on a plaintext hash would expose that two
+  // users hold the same file. The client still verifies the container with
+  // the AEAD, and a transport checksum is not a substitute for that.
+  bytes ciphertextChecksum = 7;
+
+  // Identifier of the checksum algorithm, for example "sha256".
+  string checksumAlgorithm = 8;
+
+  string operationID = 9;
+}
+
+message InitiateE2EEUploadResp {
+  // The authoritative object reference. It equals the proposed one; a server
+  // that cannot honour the proposal must fail the call instead of silently
+  // renaming the object.
+  string objectID = 1;
+
+  string uploadID = 2;
+  int64 partSize = 3;
+  AttachmentAuthSignParts sign = 4;
+
+  // Unix milliseconds, server time. After this the upload session is
+  // abandoned and the client must start a new upload rather than resume an
+  // expired session.
+  int64 expireTime = 5;
+}
+
+message SignE2EEUploadPartsReq {
+  string uploadID = 1;
+  repeated int32 partNumbers = 2;
+  string operationID = 3;
+}
+
+message SignE2EEUploadPartsResp {
+  string url = 1;
+  repeated AttachmentKeyValues query = 2;
+  repeated AttachmentKeyValues header = 3;
+  repeated AttachmentSignPart parts = 4;
+  int64 expireTime = 5;
+}
+
+message CompleteE2EEUploadReq {
+  string uploadID = 1;
+  // Part identifiers returned by the object storage.
+  repeated string parts = 2;
+  // Checksum of the ciphertext the client actually uploaded. The server
+  // compares it with the checksum declared at initiation and with the stored
+  // object; a mismatch must fail the upload rather than be ignored.
+  bytes ciphertextChecksum = 3;
+  string operationID = 4;
+}
+
+message CompleteE2EEUploadResp {
+  string objectID = 1;
+  int64 ciphertextLength = 2;
+  // Unix milliseconds, server time.
+  int64 completedAt = 3;
+  // Unix milliseconds, server time. No message references the object yet; it
+  // is reclaimed when this passes, unless a message references it first.
+  int64 unreferencedExpiresAt = 4;
+}
+
+message AbortE2EEUploadReq {
+  string uploadID = 1;
+  string operationID = 2;
+}
+
+message AbortE2EEUploadResp {}
+
+// Requests a short-lived download credential for one attachment object.
+//
+// Possessing an objectID must never be enough to download an object. The
+// server resolves the object to the message that references it and must
+// verify the caller identity, the device authorization state, the access to
+// the conversation, the visibility of that message, the group membership and
+// the history scope, and the deletion and expiry state of the message. A
+// deployment that needs instant revocation must serve the credential through
+// a download gateway that re-authorizes on every request, because a signed
+// URL cannot be withdrawn before it expires.
+message GetE2EEAttachmentURLReq {
+  string objectID = 1;
+  string operationID = 2;
+}
+
+message GetE2EEAttachmentURLResp {
+  string objectID = 1;
+  // Short-lived credential. Object storage must not be publicly readable.
+  string url = 2;
+  // Unix milliseconds, server time.
+  int64 expireTime = 3;
+  // Length of the ciphertext the caller must expect. A mismatch means the
+  // object was replaced or the reference is stale, and the caller must
+  // refuse it rather than attempt to decrypt.
+  int64 ciphertextLength = 4;
+}
+
+// ---- RPC ----
+//
+// The service is declared here so that the server and every platform bind the
+// same contract. The handlers belong to T3.1: until they are implemented the
+// server must reject them with an explicit "not implemented" error and must
+// never return a success that implies the operation happened.
+service AttachmentService {
+  rpc InitiateE2EEUpload(InitiateE2EEUploadReq) returns (InitiateE2EEUploadResp);
+  rpc SignE2EEUploadParts(SignE2EEUploadPartsReq) returns (SignE2EEUploadPartsResp);
+  rpc CompleteE2EEUpload(CompleteE2EEUploadReq) returns (CompleteE2EEUploadResp);
+  rpc AbortE2EEUpload(AbortE2EEUploadReq) returns (AbortE2EEUploadResp);
+  rpc GetE2EEAttachmentURL(GetE2EEAttachmentURLReq) returns (GetE2EEAttachmentURLResp);
+}
