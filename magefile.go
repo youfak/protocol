@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"go/build"
 	"log"
@@ -35,6 +36,8 @@ var Aliases = map[string]any{
 	"m:js":     Meeting.GenJavaScript,
 	"m:ts":     Meeting.GenTypeScript,
 	"m:swift":  Meeting.GenSwift,
+
+	"verify": Verify,
 }
 
 // Langeuage target
@@ -50,21 +53,73 @@ const (
 	SWIFT  = "swift"
 )
 
+// protoModules is the single source of truth for the modules that carry a
+// <module>/<module>.proto file. gen.sh derives its own list from this block so
+// the two generation entry points can never drift apart again: "statistics"
+// used to be missing here, which meant `mage go` silently skipped
+// statistics/statistics.pb.go.
 var protoModules = []string{
 	"auth",
+	"capability",
 	"conversation",
+	"device",
+	"e2ee",
 	"errinfo",
 	"group",
 	"jssdk",
+	"lifecycle",
 	"msg",
 	"msggateway",
 	"push",
 	"relation",
 	"rtc",
 	"sdkws",
+	"statistics",
 	"third",
 	"user",
 	"wrapperspb",
+}
+
+// Pinned protobuf toolchain.
+//
+// The *.pb.go files committed to this repository were generated with exactly
+// these versions. Regenerating with a different protoc rewrites the "versions:"
+// header of every generated file and produces an unrelated diff: protobuf
+// bumped the reported major version from 6 to 7 between v33.0 and v35.x, so
+// protoc 35.1 writes "protoc v7.35.1" where the committed files say
+// "protoc v6.33.0".
+const (
+	// protocVersion is the version reported by `protoc --version`.
+	protocVersion = "33.0"
+	// protocGenGoVersion and protocGenGoGrpcVersion are the module versions
+	// installed by `mage dep`.
+	protocGenGoVersion     = "v1.36.10"
+	protocGenGoGrpcVersion = "v1.5.1"
+)
+
+// protoFile returns the relative, forward-slash path of a module's .proto file.
+//
+// filepath.Join yields backslashes on Windows, and protoc records the argument
+// verbatim in the "source:" header of every generated file. The committed files
+// use forward slashes ("source: sdkws/sdkws.proto"), so a Windows run would
+// otherwise rewrite every one of them.
+func protoFile(module string) string {
+	return module + "/" + module + ".proto"
+}
+
+// checkProtocVersion fails fast when the protoc that will be used is not the
+// pinned one, instead of silently rewriting every generated header.
+func checkProtocVersion(protoc string) error {
+	out, err := exec.Command(protoc, "--version").Output()
+	if err != nil {
+		return fmt.Errorf("run %s --version: %w", protoc, err)
+	}
+	got := strings.TrimSpace(string(out))
+	want := "libprotoc " + protocVersion
+	if got != want {
+		return fmt.Errorf("protoc version mismatch: got %q, want %q; the committed *.pb.go files were generated with %s (see protocVersion in magefile.go)", got, want, want)
+	}
+	return nil
 }
 
 // install proto plugin
@@ -75,9 +130,11 @@ func InstallDepend() error {
 	// log.Println("installing protoc-gen-go and protoc-gen-go-grpc")
 	log.Println("installing protobuf dependencies in Go.")
 
+	// The versions are pinned. `mage dep` used to install @latest, which made
+	// regeneration irreproducible.
 	cmds := [][]string{
-		{"install", "google.golang.org/protobuf/cmd/protoc-gen-go@latest"},
-		{"install", "google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest"},
+		{"install", "google.golang.org/protobuf/cmd/protoc-gen-go@" + protocGenGoVersion},
+		{"install", "google.golang.org/grpc/cmd/protoc-gen-go-grpc@" + protocGenGoGrpcVersion},
 	}
 
 	for _, cmdArgs := range cmds {
@@ -116,7 +173,7 @@ func GenDocs() error {
 			// "--doc_out=" + filepath.Join(docsOutDir, module),
 			"--doc_out=" + filepath.Join(docsOutDir),
 			"--doc_opt=markdown," + strings.Join([]string{module, "md"}, "."),
-			filepath.Join(module, module) + ".proto",
+			protoFile(module),
 		}
 		// log.Println(protoc, args)
 
@@ -163,6 +220,9 @@ func GenGo() error {
 	if err != nil {
 		return err
 	}
+	if err := checkProtocVersion(protoc); err != nil {
+		return err
+	}
 
 	for _, module := range protoModules {
 		args := []string{
@@ -171,7 +231,7 @@ func GenGo() error {
 			"--go-grpc_out=" + filepath.Join(".", module),
 			"--go_opt=module=github.com/openimsdk/protocol/" + strings.Join([]string{module}, "/"),
 			"--go-grpc_opt=module=github.com/openimsdk/protocol/" + strings.Join([]string{module}, "/"),
-			filepath.Join(module, module) + ".proto",
+			protoFile(module),
 		}
 		// log.Println("protoc args", args)
 
@@ -214,7 +274,7 @@ func GenJava() error {
 
 		args := []string{
 			"--java_out=lite:" + javaOutDir,
-			filepath.Join(module, module) + ".proto",
+			protoFile(module),
 		}
 		log.Println(javaOutDir)
 
@@ -249,7 +309,7 @@ func GenKotlin() error {
 
 		args := []string{
 			"--kotlin_out=" + kotlinOutDir,
-			filepath.Join(module, module) + ".proto",
+			protoFile(module),
 		}
 
 		cmd := exec.Command(protoc, args...)
@@ -283,7 +343,7 @@ func GenCSharp() error {
 
 		args := []string{
 			"--csharp_out=" + csharpOutDir,
-			filepath.Join(module, module) + ".proto",
+			protoFile(module),
 		}
 
 		cmd := exec.Command(protoc, args...)
@@ -325,7 +385,7 @@ func GenJavaScript() error {
 		}
 
 		args = append(args,
-			filepath.Join(module, module)+".proto")
+			protoFile(module))
 	}
 
 	cmd := exec.Command(protoc, args...)
@@ -375,7 +435,7 @@ func GenTypeScript() error {
 			"--plugin=protoc-gen-ts_proto=" + tsProto,
 			"--ts_proto_opt=messages=true,outputJsonMethods=false,outputPartialMethods=false,outputClientImpl=false,outputEncodeMethods=false,useOptionals=messages",
 			"--ts_proto_out=" + tsOutDir,
-			filepath.Join(module, module) + ".proto",
+			protoFile(module),
 		}
 
 		cmd := exec.Command(protoc, args...)
@@ -406,7 +466,7 @@ func GenSwift() error {
 	for _, module := range protoModules {
 		swiftOutDir := filepath.Join(".", module, SWIFT)
 
-		modulePath := filepath.Join(module, module+".proto")
+		modulePath := protoFile(module)
 
 		// Ensure the output directory for the module exists
 		if err := os.MkdirAll(swiftOutDir, 0755); err != nil {
@@ -453,8 +513,7 @@ func GenHarmonyTS() error {
 		"-o", outJSFile}
 
 	for _, module := range protoModules {
-		protoFile := filepath.Join(module, module) + ".proto"
-		args = append(args, protoFile)
+		args = append(args, protoFile(module))
 	}
 
 	jscmd := exec.Command("pbjs", args...)
@@ -505,6 +564,111 @@ func GenHarmonyTS() error {
 	replaceStr(outTSDefFile, "import * as $protobuf from \"protobufjs\";\nimport Long = require(\"long\");", "import * as $protobuf from \"@ohos/protobufjs\"\nimport Long from 'long';")
 
 	return nil
+}
+
+// Verify regenerates every module into a temporary directory and reports the
+// files that differ from the working tree. It never writes to the repository,
+// so it is safe to use as the "regenerate and compare" gate.
+func Verify() error {
+	log.SetOutput(os.Stdout)
+	log.Println("Verifying that the committed *.pb.go files match a fresh generation")
+
+	protoc, err := getToolPath("protoc")
+	if err != nil {
+		return err
+	}
+	if err := checkProtocVersion(protoc); err != nil {
+		return err
+	}
+
+	workDir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp("", "protocol-verify-")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := os.RemoveAll(tmp); err != nil {
+			log.Println("cleanup temporary directory failed:", err)
+		}
+	}()
+
+	for _, module := range protoModules {
+		src, err := os.ReadFile(filepath.Join(workDir, module, module+".proto"))
+		if err != nil {
+			return err
+		}
+		moduleDir := filepath.Join(tmp, module)
+		if err := os.MkdirAll(moduleDir, 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(moduleDir, module+".proto"), src, 0o644); err != nil {
+			return err
+		}
+	}
+
+	for _, module := range protoModules {
+		args := []string{
+			"--proto_path=" + tmp,
+			"--go_out=" + filepath.Join(tmp, module),
+			"--go-grpc_out=" + filepath.Join(tmp, module),
+			"--go_opt=module=github.com/openimsdk/protocol/" + module,
+			"--go-grpc_opt=module=github.com/openimsdk/protocol/" + module,
+			protoFile(module),
+		}
+		cmd := exec.Command(protoc, args...)
+		connectStd(cmd)
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("generate %s: %w", module, err)
+		}
+	}
+
+	if err := removeOmitemptyTagsIn(tmp); err != nil {
+		return err
+	}
+
+	var mismatched []string
+	for _, module := range protoModules {
+		entries, err := os.ReadDir(filepath.Join(tmp, module))
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".pb.go") {
+				continue
+			}
+			generated, err := os.ReadFile(filepath.Join(tmp, module, entry.Name()))
+			if err != nil {
+				return err
+			}
+			rel := filepath.Join(module, entry.Name())
+			committed, err := os.ReadFile(filepath.Join(workDir, rel))
+			if err != nil {
+				mismatched = append(mismatched, rel+" (missing in the working tree)")
+				continue
+			}
+			if !bytes.Equal(normalizeLineEndings(generated), normalizeLineEndings(committed)) {
+				mismatched = append(mismatched, rel)
+			}
+		}
+	}
+
+	if len(mismatched) > 0 {
+		for _, name := range mismatched {
+			log.Println("out of date:", name)
+		}
+		return fmt.Errorf("%d generated file(s) do not match a fresh generation; run `mage go` and commit the result", len(mismatched))
+	}
+	log.Println("all generated files match a fresh generation")
+	return nil
+}
+
+// normalizeLineEndings converts CRLF to LF so the comparison matches what git
+// does when core.autocrlf is enabled.
+func normalizeLineEndings(b []byte) []byte {
+	return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
 }
 
 // ------------------
@@ -561,11 +725,26 @@ func getToolPath(name string) (string, error) {
 }
 
 func removeOmitemptyTags() error {
+	return removeOmitemptyTagsIn(".")
+}
+
+// removeOmitemptyTagsIn strips ",omitempty" from generated struct tags, but
+// only when it is the last option of the tag: ",omitempty"` immediately
+// followed by the closing backtick. gen.sh has always used exactly that rule,
+// and it is the rule the committed files follow.
+//
+// The previous regexp `,\s*omitempty` also stripped ",omitempty" from the
+// middle of a tag, which changed the JSON encoding of map fields: a map field
+// carries `json:"x,omitempty" protobuf_key:... protobuf_val:...`, so removing
+// the middle ",omitempty" made an empty map serialize as {} instead of being
+// omitted. That silently altered auth, group, msg, sdkws, third and user (25
+// occurrences in total) every time `mage go` was run.
+func removeOmitemptyTagsIn(root string) error {
 	// protoGoDir := filepath.Join(protoDir, GO) // "./proto/go"
 
-	re := regexp.MustCompile(`,\s*omitempty`)
+	re := regexp.MustCompile(",omitempty\"`")
 
-	return filepath.Walk(".", func(path string, info os.FileInfo, err error) error {
+	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			fmt.Println("access path error:", err)
 			return err
@@ -577,7 +756,7 @@ func removeOmitemptyTags() error {
 				return err
 			}
 
-			output := re.ReplaceAllString(string(input), "")
+			output := re.ReplaceAllString(string(input), "\"`")
 
 			// check replace is happened
 			if string(input) != output {

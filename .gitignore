@@ -4,6 +4,9 @@ components
 out-test
 Dockerfile.cross
 
+# Locally pinned protobuf toolchain (protoc binary + include files)
+tools/
+
 ### Makefile ###
 tmp/
 bin/

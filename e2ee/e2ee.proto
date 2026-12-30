@@ -1,0 +1,217 @@
+syntax = "proto3";
+package openim.e2ee;
+
+option go_package = "github.com/openimsdk/protocol/e2ee";
+
+// Encrypted message envelope and conversation security state.
+//
+// ADR 0002 fixes single chats to Signal Protocol and group chats to MLS
+// (RFC 9420). This module carries the resulting ciphertext between devices. It
+// deliberately carries **no** key material: the Signal key tree, the MLS
+// ratchet tree and every secret stay inside the protocol libraries and are
+// never dissected here (AGENTS.md section 8.2).
+//
+// This module is additive: no existing message, field number or enum value in
+// any other module is changed by it.
+
+// Which protocol produced the payload.
+//
+// The two values must never be mixed: a single chat is Signal, a group chat is
+// MLS. A receiver that sees the wrong kind for a conversation must reject the
+// message rather than attempt to decrypt it with the other protocol.
+enum ProtocolKind {
+  PROTOCOL_KIND_UNSPECIFIED = 0;
+  // Single chat only.
+  PROTOCOL_KIND_SIGNAL = 1;
+  // Group chat only.
+  PROTOCOL_KIND_MLS = 2;
+}
+
+// Migration state of a conversation (AGENTS.md section 17.1).
+//
+// SECURITY_BLOCKED is a paused state caused by a security exception. It is NOT
+// a plaintext state, and a client must never treat it as permission to send
+// plaintext.
+enum SecurityState {
+  SECURITY_STATE_UNSPECIFIED = 0;
+  SECURITY_STATE_LEGACY = 1;
+  SECURITY_STATE_UPGRADE_PENDING = 2;
+  SECURITY_STATE_KEY_NEGOTIATING = 3;
+  SECURITY_STATE_E2EE_ACTIVE = 4;
+  SECURITY_STATE_E2EE_REQUIRED = 5;
+  SECURITY_STATE_SECURITY_BLOCKED = 6;
+}
+
+// Which kind of MLS message this is. The value is advisory: the authoritative
+// classification comes from the MLS library, which validates the message.
+enum MLSMessageKind {
+  MLS_MESSAGE_KIND_UNSPECIFIED = 0;
+  MLS_MESSAGE_KIND_APPLICATION = 1;
+  MLS_MESSAGE_KIND_PROPOSAL = 2;
+  MLS_MESSAGE_KIND_COMMIT = 3;
+  MLS_MESSAGE_KIND_WELCOME = 4;
+}
+
+// One ciphertext addressed to one specific device.
+//
+// A single chat has one entry per authorized device of the peer, because each
+// device is an independent cryptographic participant (AGENTS.md section 11).
+message DeviceCiphertext {
+  string targetDeviceID = 1;
+  // Opaque ciphertext produced by the Signal provider for that device.
+  bytes ciphertext = 2;
+  // KeyPackage or PreKey reference used for the initial handshake. Empty once
+  // the session is established.
+  string keyID = 3;
+  // The nonce, when the suite does not derive it implicitly. An empty value
+  // means the suite derives it; a caller must never reuse a nonce with the
+  // same key.
+  bytes nonce = 4;
+}
+
+// An opaque MLS wire message.
+//
+// The MLS ratchet tree, the group secrets and the leaf key material are never
+// exposed here.
+message MLSMessage {
+  // Opaque MLS wire message. The library validates it; the server does not.
+  bytes message = 1;
+  string groupID = 2;
+  int64 epoch = 3;
+  MLSMessageKind kind = 4;
+}
+
+// The encrypted payload of one message.
+//
+// Exactly one of deviceCiphertexts and mls is set, and it must match protocol.
+message EncryptedEnvelope {
+  // Envelope format version, not the protocol version. A receiver that does not
+  // understand the version must reject the message and must not fall back to
+  // plaintext.
+  uint32 envelopeVersion = 1;
+  ProtocolKind protocol = 2;
+  // Suite identifier, for example the MLS cipher suite or the Signal message
+  // version. Used for capability negotiation, never for downgrade.
+  string cipherSuite = 3;
+  string senderUserID = 4;
+  string senderDeviceID = 5;
+  string conversationID = 6;
+  // Authenticated additional data, produced by the crypto layer from a
+  // reviewed versioned encoding.
+  //
+  // It must never be a protobuf serialization: protobuf is not an
+  // authentication format, and different runtimes do not produce identical
+  // bytes (AGENTS.md section 7.2).
+  bytes aad = 7;
+  // Signal only: one entry per authorized device of the peer.
+  repeated DeviceCiphertext deviceCiphertexts = 8;
+  // MLS only.
+  MLSMessage mls = 9;
+  // Monotonic per conversation and sender device. It lets the receiver detect a
+  // replay or a gap without trusting the server.
+  int64 senderCounter = 10;
+  // Unix milliseconds, sender clock. Advisory only: server time is
+  // authoritative for lifecycle decisions, and a sender cannot sign a server
+  // timestamp it does not know yet.
+  int64 sentAt = 11;
+}
+
+// Security state of a conversation as the sender sees it.
+message ConversationSecurityState {
+  string conversationID = 1;
+  ProtocolKind protocol = 2;
+  SecurityState state = 3;
+  string cipherSuite = 4;
+  // MLS only: the group ID and the epoch the sender believes are current.
+  string groupID = 5;
+  int64 epoch = 6;
+  // The activation boundary. A plaintext message must never cross it.
+  int64 activationSeq = 7;
+  int64 stateVersion = 8;
+  int64 updatedAt = 9;
+}
+
+// A typed security event delivered to every platform.
+//
+// The event carries no plaintext and no key material: it exists so that a
+// platform can show an accurate state instead of inventing a success.
+message SecurityEvent {
+  string eventID = 1;
+  string conversationID = 2;
+  string deviceID = 3;
+  SecurityEventKind kind = 4;
+  int64 occurredAt = 5;
+  int64 stateVersion = 6;
+  // Stable, non-sensitive detail. Never a body, a key or a ciphertext.
+  string detail = 7;
+}
+
+enum SecurityEventKind {
+  SECURITY_EVENT_KIND_UNSPECIFIED = 0;
+  SECURITY_EVENT_KIND_IDENTITY_CHANGED = 1;
+  SECURITY_EVENT_KIND_DEVICE_AUTHORIZED = 2;
+  SECURITY_EVENT_KIND_DEVICE_REVOKED = 3;
+  SECURITY_EVENT_KIND_DECRYPT_FAILED = 4;
+  SECURITY_EVENT_KIND_KEY_PACKAGE_EXHAUSTED = 5;
+  SECURITY_EVENT_KIND_EPOCH_GAP = 6;
+  SECURITY_EVENT_KIND_SECURITY_BLOCKED = 7;
+  SECURITY_EVENT_KIND_PROTOCOL_UNSUPPORTED = 8;
+  SECURITY_EVENT_KIND_LIBRARY_UNAVAILABLE = 9;
+}
+
+// This module deliberately has no attachment descriptor.
+//
+// Attachment keys, real file names and media metadata travel inside the
+// encrypted body, never in a plaintext protocol field (AGENTS.md section 16).
+// Adding one here would leak exactly what the envelope exists to protect.
+
+// ---- RPC ----
+
+message GetStatusReq {}
+
+message GetStatusResp {
+  // Whether the deployment understands the E2EE modules at all. This is a
+  // deployment compatibility switch, not a user-visible capability and not a
+  // security enforcement state.
+  bool enabled = 1;
+  // Whether clients may offer E2EE to users.
+  bool userVisible = 2;
+  // Whether an E2EE conversation must refuse plaintext. Turning this off must
+  // never make an E2EE session accept plaintext.
+  bool securityEnforced = 3;
+  string serverVersion = 4;
+  // The minimum secure client version this deployment accepts.
+  string minSecureVersion = 5;
+  repeated string supportedCipherSuites = 6;
+  int64 serverTime = 7;
+  // The protocol version this deployment speaks. A client that cannot speak it
+  // must be refused, not downgraded.
+  string protocolVersion = 8;
+}
+
+message GetConversationSecurityStateReq {
+  string conversationID = 1;
+}
+
+message GetConversationSecurityStateResp {
+  ConversationSecurityState state = 1;
+}
+
+message UpdateConversationSecurityStateReq {
+  ConversationSecurityState state = 1;
+  string operationID = 2;
+}
+
+message UpdateConversationSecurityStateResp {
+  ConversationSecurityState state = 1;
+  bool conflict = 2;
+  int64 currentStateVersion = 3;
+}
+
+service E2EEService {
+  // Reports the deployment switches and the server time. This is the only
+  // handler implemented in the T1.7 skeleton.
+  rpc GetStatus(GetStatusReq) returns (GetStatusResp);
+  rpc GetConversationSecurityState(GetConversationSecurityStateReq) returns (GetConversationSecurityStateResp);
+  rpc UpdateConversationSecurityState(UpdateConversationSecurityStateReq) returns (UpdateConversationSecurityStateResp);
+}

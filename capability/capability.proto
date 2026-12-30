@@ -1,0 +1,125 @@
+syntax = "proto3";
+package openim.capability;
+
+option go_package = "github.com/openimsdk/protocol/capability";
+
+// Client capability negotiation (AGENTS.md section 45).
+//
+// Capabilities are bound to a device identity, a build and an expiry. A
+// capability declaration never substitutes for actual protocol verification,
+// and it must never be inferred from a platform name or a single version
+// number.
+//
+// This module is additive: no existing message, field number or enum value in
+// any other module is changed by it.
+
+// Every feature is declared separately, so that the absence of one never
+// implies the absence of another.
+enum Capability {
+  CAPABILITY_UNSPECIFIED = 0;
+  CAPABILITY_SINGLE_CHAT_E2EE = 1;
+  CAPABILITY_GROUP_MLS = 2;
+  CAPABILITY_ATTACHMENT_E2EE = 3;
+  CAPABILITY_AUTO_DELETE = 4;
+  CAPABILITY_DELETE_FOR_EVERYONE = 5;
+  CAPABILITY_ENCRYPTED_BACKUP = 6;
+  CAPABILITY_LEGACY_MIGRATION = 7;
+  CAPABILITY_DEVICE_DIRECTORY = 8;
+  CAPABILITY_KEY_TRANSPARENCY = 9;
+  CAPABILITY_LOCAL_SEARCH_INDEX = 10;
+  // Reserved. WebRTC is not implemented in this phase; a client must report it
+  // as unsupported and must not show a call UI.
+  CAPABILITY_WEBRTC = 11;
+  // Reserved. Media end-to-end encryption is negotiated separately from WebRTC
+  // and is also off in this phase.
+  CAPABILITY_MEDIA_E2EE = 12;
+}
+
+// Why a required capability is missing.
+//
+// A missing ordinary capability only shows as unavailable; a missing
+// security-required capability must reject the operation and prompt for an
+// update.
+enum CapabilityRejectionReason {
+  CAPABILITY_REJECTION_REASON_UNSPECIFIED = 0;
+  CAPABILITY_REJECTION_REASON_MISSING_CAPABILITY = 1;
+  CAPABILITY_REJECTION_REASON_BELOW_MINIMUM_SECURE_VERSION = 2;
+  CAPABILITY_REJECTION_REASON_CAPABILITY_EXPIRED = 3;
+  CAPABILITY_REJECTION_REASON_CAPABILITY_REPLAYED = 4;
+  CAPABILITY_REJECTION_REASON_UNKNOWN_MANDATORY_OPTION = 5;
+  CAPABILITY_REJECTION_REASON_LIBRARY_UNAVAILABLE = 6;
+}
+
+// What one device build can do.
+message ClientCapabilities {
+  string deviceID = 1;
+  string userID = 2;
+  string sdkVersion = 3;
+  string protocolVersion = 4;
+  // Lowest secure version this build may still talk to.
+  string minSecureVersion = 5;
+  string maxSecureVersion = 6;
+  string cipherSuite = 7;
+  repeated Capability capabilities = 8;
+  int64 issuedAt = 9;
+  int64 expiresAt = 10;
+  // Monotonic per device. A replayed older value must be rejected.
+  int64 capabilityVersion = 11;
+  bool deprecated = 12;
+}
+
+// Result of intersecting the authenticated capabilities of the devices in a
+// conversation with the minimum policy of that conversation.
+message CapabilityNegotiation {
+  string conversationID = 1;
+  repeated Capability agreed = 2;
+  repeated Capability missing = 3;
+  CapabilityRejectionReason reason = 4;
+  // True when a missing capability must block the operation rather than only
+  // hide a feature.
+  bool securityRequired = 5;
+  int64 evaluatedAt = 6;
+}
+
+message MinimumSecureVersion {
+  string requiredVersion = 1;
+  int64 effectiveAt = 2;
+  string reason = 3;
+}
+
+// ---- RPC ----
+
+message ReportCapabilitiesReq {
+  ClientCapabilities capabilities = 1;
+  string operationID = 2;
+}
+
+message ReportCapabilitiesResp {
+  int64 capabilityVersion = 1;
+  // Capabilities the server refuses to accept from this build. A missing
+  // security-required capability must block the operation, not hide a feature.
+  repeated Capability rejected = 2;
+  CapabilityRejectionReason reason = 3;
+}
+
+message NegotiateCapabilitiesReq {
+  string conversationID = 1;
+  string userID = 2;
+  string operationID = 3;
+}
+
+message NegotiateCapabilitiesResp {
+  CapabilityNegotiation negotiation = 1;
+}
+
+message GetMinimumSecureVersionReq {}
+
+message GetMinimumSecureVersionResp {
+  MinimumSecureVersion minimum = 1;
+}
+
+service CapabilityService {
+  rpc ReportCapabilities(ReportCapabilitiesReq) returns (ReportCapabilitiesResp);
+  rpc NegotiateCapabilities(NegotiateCapabilitiesReq) returns (NegotiateCapabilitiesResp);
+  rpc GetMinimumSecureVersion(GetMinimumSecureVersionReq) returns (GetMinimumSecureVersionResp);
+}

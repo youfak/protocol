@@ -1,0 +1,279 @@
+syntax = "proto3";
+package openim.device;
+
+option go_package = "github.com/openimsdk/protocol/device";
+
+// Device identity, trust and the public key directory (AGENTS.md sections 11
+// and 35).
+//
+// The private key of a device never leaves that device. Only the identity
+// public key, the signed pre-key and key packages are published, and the
+// client verifies the signature and the expiry before trusting any of it.
+//
+// This module is additive: no existing message, field number or enum value in
+// any other module is changed by it.
+
+// Trust state of a device.
+//
+// Trust and online state are deliberately separate: ACTIVE and INACTIVE only
+// express activity, not authorization. REVOKED and EXPIRED are terminal, so a
+// revoked credential must never be reactivated and these values must never be
+// reused for another meaning.
+enum DeviceTrustState {
+  DEVICE_TRUST_STATE_UNSPECIFIED = 0;
+  // Awaiting approval by an already trusted device or by a recovery flow.
+  DEVICE_TRUST_STATE_PENDING = 1;
+  // Approved; may take part in sessions.
+  DEVICE_TRUST_STATE_TRUSTED = 2;
+  // Activity only; the device is authorized and currently in use.
+  DEVICE_TRUST_STATE_ACTIVE = 3;
+  // Activity only; the device is authorized but idle.
+  DEVICE_TRUST_STATE_INACTIVE = 4;
+  // Temporarily paused; authorization is retained.
+  DEVICE_TRUST_STATE_SUSPENDED = 5;
+  // Terminal. The credential must never be reactivated.
+  DEVICE_TRUST_STATE_REVOKED = 6;
+  // Terminal. The credential must never be reactivated.
+  DEVICE_TRUST_STATE_EXPIRED = 7;
+}
+
+enum DevicePlatform {
+  DEVICE_PLATFORM_UNSPECIFIED = 0;
+  DEVICE_PLATFORM_ANDROID = 1;
+  DEVICE_PLATFORM_IOS = 2;
+  DEVICE_PLATFORM_WEB = 3;
+  DEVICE_PLATFORM_WINDOWS = 4;
+  DEVICE_PLATFORM_MACOS = 5;
+  DEVICE_PLATFORM_LINUX = 6;
+  DEVICE_PLATFORM_HARMONYOS = 7;
+  DEVICE_PLATFORM_OTHER = 99;
+}
+
+// Identity of one authorized device.
+message DeviceIdentity {
+  string deviceID = 1;
+  string userID = 2;
+  DevicePlatform platform = 3;
+  // Long-term identity public key. The private half never leaves the device.
+  bytes identityPublicKey = 4;
+  string deviceName = 5;
+  // Unix milliseconds, server time.
+  int64 registeredAt = 6;
+  DeviceTrustState trustState = 7;
+}
+
+// What the directory publishes for one device.
+//
+// The server stores and serves this; the client verifies `signature` against
+// `identityPublicKey` and rejects an expired or replayed entry.
+message PublicKeyDirectoryEntry {
+  string deviceID = 1;
+  string userID = 2;
+  bytes identityPublicKey = 3;
+  bytes signedPreKey = 4;
+  int64 signedPreKeyID = 5;
+  // Signature by the identity key over the fields above.
+  bytes signature = 6;
+  // Unix milliseconds, server time.
+  int64 expiresAt = 7;
+  // Monotonically increasing per account. A lower version than the one already
+  // held must be rejected, so a rolled-back directory cannot be replayed.
+  int64 directoryVersion = 8;
+  // Global ordering, used by key transparency proofs.
+  int64 sequence = 9;
+}
+
+// One-time key material offered to a peer that starts a session.
+message KeyPackage {
+  string deviceID = 1;
+  // Opaque; produced and consumed by the protocol library, never interpreted
+  // by the server.
+  bytes keyPackage = 2;
+  int64 expiresAt = 3;
+  bool consumed = 4;
+}
+
+// Trust record kept per (user, device) pair.
+message DeviceTrustRecord {
+  string userID = 1;
+  string deviceID = 2;
+  DeviceTrustState trustState = 3;
+  int64 stateChangedAt = 4;
+  // Empty when the change came from a recovery flow rather than a device.
+  string changedByDeviceID = 5;
+  string reason = 6;
+  // Monotonic. A stale record must never be applied over a newer one.
+  int64 version = 7;
+}
+
+// Short-lived, single-use challenge for authorizing a new device.
+//
+// A rejection, a timeout or a repeated scan must never authorize a device.
+message DeviceAuthChallenge {
+  string challengeID = 1;
+  string userID = 2;
+  string requestingDeviceID = 3;
+  bytes requestingPublicKey = 4;
+  DevicePlatform requestingPlatform = 5;
+  string deviceName = 6;
+  int64 issuedAt = 7;
+  int64 expiresAt = 8;
+  bytes nonce = 9;
+}
+
+message DeviceAuthorizationReq {
+  string challengeID = 1;
+  string authorizingDeviceID = 2;
+  // Signature by the authorizing device over the challenge.
+  bytes authorizationSignature = 3;
+  int64 authorizedAt = 4;
+}
+
+message DeviceAuthorizationResp {
+  bool approved = 1;
+  // Present only when approved.
+  DeviceIdentity device = 2;
+  string reason = 3;
+  int64 trustVersion = 4;
+}
+
+message DeviceRevocationNotice {
+  string userID = 1;
+  string deviceID = 2;
+  int64 revokedAt = 3;
+  string reason = 4;
+  int64 trustVersion = 5;
+  // Sign out every other device of the account, for a lost-device emergency.
+  bool revokeAllOtherDevices = 6;
+}
+
+// ---- RPC ----
+//
+// The service is declared here so that the server and every platform bind the
+// same contract. The device, directory and key package handlers are implemented
+// in T2.3; until then the server must reject them with an explicit
+// "not implemented" error and must never return a success that implies the
+// operation happened.
+
+message RegisterDeviceReq {
+  // The caller is identified by the authenticated context, never by this field.
+  string deviceID = 1;
+  DevicePlatform platform = 2;
+  bytes identityPublicKey = 3;
+  string deviceName = 4;
+  // Proof that the caller holds the private half of identityPublicKey.
+  bytes proof = 5;
+  string operationID = 6;
+}
+
+message RegisterDeviceResp {
+  DeviceIdentity device = 1;
+  DeviceAuthChallenge challenge = 2;
+}
+
+message AuthorizeDeviceReq {
+  DeviceAuthorizationReq authorization = 1;
+  string operationID = 2;
+}
+
+message AuthorizeDeviceResp {
+  DeviceAuthorizationResp result = 1;
+}
+
+message RevokeDeviceReq {
+  string deviceID = 1;
+  string reason = 2;
+  bool revokeAllOtherDevices = 3;
+  string operationID = 4;
+}
+
+message RevokeDeviceResp {
+  DeviceRevocationNotice notice = 1;
+}
+
+message GetDeviceReq {
+  string userID = 1;
+  string deviceID = 2;
+}
+
+message GetDeviceResp {
+  DeviceIdentity device = 1;
+  DeviceTrustRecord trust = 2;
+}
+
+message ListDevicesReq {
+  string userID = 1;
+}
+
+message ListDevicesResp {
+  repeated DeviceIdentity devices = 1;
+  repeated DeviceTrustRecord trusts = 2;
+  int64 directoryVersion = 3;
+}
+
+message PublishDirectoryEntryReq {
+  PublicKeyDirectoryEntry entry = 1;
+  string operationID = 2;
+}
+
+message PublishDirectoryEntryResp {
+  int64 directoryVersion = 1;
+  int64 sequence = 2;
+}
+
+message GetDirectoryEntriesReq {
+  string userID = 1;
+  // Only entries with a sequence above this value are returned, so a caller
+  // can catch up without re-downloading the whole directory.
+  int64 sinceSequence = 2;
+  int32 limit = 3;
+}
+
+message GetDirectoryEntriesResp {
+  repeated PublicKeyDirectoryEntry entries = 1;
+  int64 directoryVersion = 2;
+  bool hasMore = 3;
+}
+
+message UploadKeyPackagesReq {
+  string deviceID = 1;
+  repeated KeyPackage keyPackages = 2;
+  string operationID = 3;
+}
+
+message UploadKeyPackagesResp {
+  int32 accepted = 1;
+  int32 rejected = 2;
+  int32 remaining = 3;
+}
+
+message FetchKeyPackageReq {
+  string userID = 1;
+  string deviceID = 2;
+  string operationID = 3;
+}
+
+message FetchKeyPackageResp {
+  // Empty when the inventory is exhausted. The server must consume the package
+  // atomically so that two concurrent callers never receive the same one.
+  KeyPackage keyPackage = 1;
+  int32 remaining = 2;
+}
+
+service DeviceService {
+  // Registers a new device in the PENDING state and returns the challenge that
+  // an already trusted device must sign.
+  rpc RegisterDevice(RegisterDeviceReq) returns (RegisterDeviceResp);
+  // Approves a pending device. Only a trusted device of the same account, or
+  // an explicit recovery flow, may call it.
+  rpc AuthorizeDevice(AuthorizeDeviceReq) returns (AuthorizeDeviceResp);
+  // Revokes one device, or every other device of the account.
+  rpc RevokeDevice(RevokeDeviceReq) returns (RevokeDeviceResp);
+  rpc GetDevice(GetDeviceReq) returns (GetDeviceResp);
+  rpc ListDevices(ListDevicesReq) returns (ListDevicesResp);
+  rpc PublishDirectoryEntry(PublishDirectoryEntryReq) returns (PublishDirectoryEntryResp);
+  rpc GetDirectoryEntries(GetDirectoryEntriesReq) returns (GetDirectoryEntriesResp);
+  rpc UploadKeyPackages(UploadKeyPackagesReq) returns (UploadKeyPackagesResp);
+  // Consumes one key package atomically.
+  rpc FetchKeyPackage(FetchKeyPackageReq) returns (FetchKeyPackageResp);
+}
