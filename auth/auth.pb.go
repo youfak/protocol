@@ -262,8 +262,15 @@ type ParseTokenResp struct {
 	UserID            string                 `protobuf:"bytes,1,opt,name=userID,proto3" json:"userID"`
 	PlatformID        int32                  `protobuf:"varint,2,opt,name=platformID,proto3" json:"platformID"`
 	ExpireTimeSeconds int64                  `protobuf:"varint,4,opt,name=expireTimeSeconds,proto3" json:"expireTimeSeconds"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Device this token is bound to. Empty when the token is not device-bound.
+	DeviceID string `protobuf:"bytes,5,opt,name=deviceID,proto3" json:"deviceID"`
+	// False when the issuing server did not bind the token to a device, which
+	// includes every server that predates this field. A client must refuse to
+	// enter an encrypted session on a token that is not device-bound instead of
+	// silently falling back to plaintext (AGENTS.md section 11 and 45).
+	DeviceBound   bool `protobuf:"varint,6,opt,name=deviceBound,proto3" json:"deviceBound"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ParseTokenResp) Reset() {
@@ -317,10 +324,33 @@ func (x *ParseTokenResp) GetExpireTimeSeconds() int64 {
 	return 0
 }
 
+func (x *ParseTokenResp) GetDeviceID() string {
+	if x != nil {
+		return x.DeviceID
+	}
+	return ""
+}
+
+func (x *ParseTokenResp) GetDeviceBound() bool {
+	if x != nil {
+		return x.DeviceBound
+	}
+	return false
+}
+
 type GetUserTokenReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PlatformID    int32                  `protobuf:"varint,1,opt,name=platformID,proto3" json:"platformID"`
-	UserID        string                 `protobuf:"bytes,2,opt,name=userID,proto3" json:"userID"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	PlatformID int32                  `protobuf:"varint,1,opt,name=platformID,proto3" json:"platformID"`
+	UserID     string                 `protobuf:"bytes,2,opt,name=userID,proto3" json:"userID"`
+	// Device the token must be bound to. A server that does not understand this
+	// field ignores it and returns an unbound token, which the client detects
+	// through parseTokenResp.deviceBound.
+	DeviceID string `protobuf:"bytes,3,opt,name=deviceID,proto3" json:"deviceID"`
+	// Proof that the caller holds the private half of the device identity key.
+	// The server must verify it against the registered device before binding a
+	// token, and must never bind a token to a device whose proof is missing or
+	// invalid.
+	DeviceProof   []byte `protobuf:"bytes,4,opt,name=deviceProof,proto3" json:"deviceProof"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -367,6 +397,20 @@ func (x *GetUserTokenReq) GetUserID() string {
 		return x.UserID
 	}
 	return ""
+}
+
+func (x *GetUserTokenReq) GetDeviceID() string {
+	if x != nil {
+		return x.DeviceID
+	}
+	return ""
+}
+
+func (x *GetUserTokenReq) GetDeviceProof() []byte {
+	if x != nil {
+		return x.DeviceProof
+	}
+	return nil
 }
 
 type GetUserTokenResp struct {
@@ -711,18 +755,22 @@ const file_auth_auth_proto_rawDesc = "" +
 	"\x06userID\x18\x02 \x01(\tR\x06userID\"\x11\n" +
 	"\x0fforceLogoutResp\"%\n" +
 	"\rparseTokenReq\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05token\"v\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"\xba\x01\n" +
 	"\x0eparseTokenResp\x12\x16\n" +
 	"\x06userID\x18\x01 \x01(\tR\x06userID\x12\x1e\n" +
 	"\n" +
 	"platformID\x18\x02 \x01(\x05R\n" +
 	"platformID\x12,\n" +
-	"\x11expireTimeSeconds\x18\x04 \x01(\x03R\x11expireTimeSeconds\"I\n" +
+	"\x11expireTimeSeconds\x18\x04 \x01(\x03R\x11expireTimeSeconds\x12\x1a\n" +
+	"\bdeviceID\x18\x05 \x01(\tR\bdeviceID\x12 \n" +
+	"\vdeviceBound\x18\x06 \x01(\bR\vdeviceBoundJ\x04\b\x03\x10\x04\"\x87\x01\n" +
 	"\x0fgetUserTokenReq\x12\x1e\n" +
 	"\n" +
 	"platformID\x18\x01 \x01(\x05R\n" +
 	"platformID\x12\x16\n" +
-	"\x06userID\x18\x02 \x01(\tR\x06userID\"V\n" +
+	"\x06userID\x18\x02 \x01(\tR\x06userID\x12\x1a\n" +
+	"\bdeviceID\x18\x03 \x01(\tR\bdeviceID\x12 \n" +
+	"\vdeviceProof\x18\x04 \x01(\fR\vdeviceProof\"V\n" +
 	"\x10getUserTokenResp\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12,\n" +
 	"\x11expireTimeSeconds\x18\x02 \x01(\x03R\x11expireTimeSeconds\"t\n" +

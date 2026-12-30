@@ -22,14 +22,34 @@ message parseTokenReq {
   string token = 1;
 }
 message parseTokenResp {
+  // Field number 3 is not used and must never be reused: a number that was
+  // skipped in an earlier version may still be understood by a deployed peer.
+  reserved 3;
+
   string userID = 1;
   int32 platformID = 2;
   int64 expireTimeSeconds = 4;
+  // Device this token is bound to. Empty when the token is not device-bound.
+  string deviceID = 5;
+  // False when the issuing server did not bind the token to a device, which
+  // includes every server that predates this field. A client must refuse to
+  // enter an encrypted session on a token that is not device-bound instead of
+  // silently falling back to plaintext (AGENTS.md section 11 and 45).
+  bool deviceBound = 6;
 }
 
 message getUserTokenReq {
   int32 platformID = 1;
   string userID = 2;
+  // Device the token must be bound to. A server that does not understand this
+  // field ignores it and returns an unbound token, which the client detects
+  // through parseTokenResp.deviceBound.
+  string deviceID = 3;
+  // Proof that the caller holds the private half of the device identity key.
+  // The server must verify it against the registered device before binding a
+  // token, and must never bind a token to a device whose proof is missing or
+  // invalid.
+  bytes deviceProof = 4;
 }
 
 message getUserTokenResp {
