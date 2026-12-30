@@ -87,14 +87,21 @@ var protoModules = []string{
 // header of every generated file and produces an unrelated diff: protobuf
 // bumped the reported major version from 6 to 7 between v33.0 and v35.x, so
 // protoc 35.1 writes "protoc v7.35.1" where the committed files say
-// "protoc v6.33.0".
+// "protoc v6.33.x".
+//
+// The pin was moved from 33.0 / v1.36.10 / v1.5.1 to 33.2 / v1.36.11 / v1.6.0
+// so that it matches the toolchain the upstream main line used for its
+// "update rpc definitions" regeneration. Keeping the older pin would have made
+// every merge with upstream rewrite 24 generated files with nothing but
+// version headers plus the protoc-gen-go-grpc v1.6.0 change from
+// status.Error to status.Errorf in the Unimplemented* methods.
 const (
 	// protocVersion is the version reported by `protoc --version`.
-	protocVersion = "33.0"
+	protocVersion = "33.2"
 	// protocGenGoVersion and protocGenGoGrpcVersion are the module versions
 	// installed by `mage dep`.
-	protocGenGoVersion     = "v1.36.10"
-	protocGenGoGrpcVersion = "v1.5.1"
+	protocGenGoVersion     = "v1.36.11"
+	protocGenGoGrpcVersion = "v1.6.0"
 )
 
 // protoFile returns the relative, forward-slash path of a module's .proto file.
