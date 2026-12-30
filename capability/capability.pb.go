@@ -172,6 +172,63 @@ func (CapabilityRejectionReason) EnumDescriptor() ([]byte, []int) {
 	return file_capability_capability_proto_rawDescGZIP(), []int{1}
 }
 
+// A named, versioned option that travels with a capability declaration.
+type CapabilityOption struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name"`
+	// When true the peer must understand this option; an unknown mandatory
+	// option must be rejected instead of ignored, so a sender can never make
+	// security behaviour optional by naming an option the peer cannot parse.
+	// When false an unknown option is ignored because it cannot affect safety.
+	Mandatory     bool `protobuf:"varint,2,opt,name=mandatory,proto3" json:"mandatory"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CapabilityOption) Reset() {
+	*x = CapabilityOption{}
+	mi := &file_capability_capability_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CapabilityOption) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CapabilityOption) ProtoMessage() {}
+
+func (x *CapabilityOption) ProtoReflect() protoreflect.Message {
+	mi := &file_capability_capability_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CapabilityOption.ProtoReflect.Descriptor instead.
+func (*CapabilityOption) Descriptor() ([]byte, []int) {
+	return file_capability_capability_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *CapabilityOption) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CapabilityOption) GetMandatory() bool {
+	if x != nil {
+		return x.Mandatory
+	}
+	return false
+}
+
 // What one device build can do.
 type ClientCapabilities struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -189,13 +246,37 @@ type ClientCapabilities struct {
 	// Monotonic per device. A replayed older value must be rejected.
 	CapabilityVersion int64 `protobuf:"varint,11,opt,name=capabilityVersion,proto3" json:"capabilityVersion"`
 	Deprecated        bool  `protobuf:"varint,12,opt,name=deprecated,proto3" json:"deprecated"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Signature over the canonical capability declaration, proving that the
+	// declared device identity really issued it. A declaration without a valid
+	// signature is not an authenticated capability, and a capability report
+	// never substitutes for actual protocol verification.
+	Signature []byte `protobuf:"bytes,13,opt,name=signature,proto3" json:"signature"`
+	// Signature algorithm identifier; unknown or weaker algorithms must be
+	// rejected rather than negotiated down.
+	SignatureAlgorithm string `protobuf:"bytes,14,opt,name=signatureAlgorithm,proto3" json:"signatureAlgorithm"`
+	// Version of the canonical signature input format. The signed payload binds
+	// protocol version, purpose, tenant, user, device, key version, validity
+	// window and operation so a declaration cannot be replayed across any of
+	// them.
+	SignatureInputVersion string `protobuf:"bytes,15,opt,name=signatureInputVersion,proto3" json:"signatureInputVersion"`
+	// Version of the device signing key that produced signature. An older value
+	// must be rejected when a newer key version is known.
+	KeyVersion int64 `protobuf:"varint,16,opt,name=keyVersion,proto3" json:"keyVersion"`
+	// Tenant the declaration belongs to; signature verification must bind it so
+	// a declaration cannot be replayed across tenants.
+	TenantID string `protobuf:"bytes,17,opt,name=tenantID,proto3" json:"tenantID"`
+	// Optional features beyond the capability enum. An unknown option with
+	// mandatory=true must be rejected; an unknown option with mandatory=false is
+	// ignored because it cannot affect safety. WebRTC and media E2EE are off in
+	// this phase, so a client must not report them as supported options.
+	Options       []*CapabilityOption `protobuf:"bytes,18,rep,name=options,proto3" json:"options"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClientCapabilities) Reset() {
 	*x = ClientCapabilities{}
-	mi := &file_capability_capability_proto_msgTypes[0]
+	mi := &file_capability_capability_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -207,7 +288,7 @@ func (x *ClientCapabilities) String() string {
 func (*ClientCapabilities) ProtoMessage() {}
 
 func (x *ClientCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[0]
+	mi := &file_capability_capability_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -220,7 +301,7 @@ func (x *ClientCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClientCapabilities.ProtoReflect.Descriptor instead.
 func (*ClientCapabilities) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{0}
+	return file_capability_capability_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ClientCapabilities) GetDeviceID() string {
@@ -307,6 +388,48 @@ func (x *ClientCapabilities) GetDeprecated() bool {
 	return false
 }
 
+func (x *ClientCapabilities) GetSignature() []byte {
+	if x != nil {
+		return x.Signature
+	}
+	return nil
+}
+
+func (x *ClientCapabilities) GetSignatureAlgorithm() string {
+	if x != nil {
+		return x.SignatureAlgorithm
+	}
+	return ""
+}
+
+func (x *ClientCapabilities) GetSignatureInputVersion() string {
+	if x != nil {
+		return x.SignatureInputVersion
+	}
+	return ""
+}
+
+func (x *ClientCapabilities) GetKeyVersion() int64 {
+	if x != nil {
+		return x.KeyVersion
+	}
+	return 0
+}
+
+func (x *ClientCapabilities) GetTenantID() string {
+	if x != nil {
+		return x.TenantID
+	}
+	return ""
+}
+
+func (x *ClientCapabilities) GetOptions() []*CapabilityOption {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
 // Result of intersecting the authenticated capabilities of the devices in a
 // conversation with the minimum policy of that conversation.
 type CapabilityNegotiation struct {
@@ -319,13 +442,24 @@ type CapabilityNegotiation struct {
 	// hide a feature.
 	SecurityRequired bool  `protobuf:"varint,5,opt,name=securityRequired,proto3" json:"securityRequired"`
 	EvaluatedAt      int64 `protobuf:"varint,6,opt,name=evaluatedAt,proto3" json:"evaluatedAt"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Version of the policy that was evaluated; the result is only valid for
+	// exactly this policy version and must be recomputed when it changes.
+	PolicyVersion int64 `protobuf:"varint,7,opt,name=policyVersion,proto3" json:"policyVersion"`
+	// Missing capabilities that are security-required for this conversation.
+	// Unlike an ordinary missing capability, which only hides a feature, every
+	// entry here must block the operation and prompt for an update.
+	SecurityRequiredMissing []Capability `protobuf:"varint,8,rep,packed,name=securityRequiredMissing,proto3,enum=openim.capability.Capability" json:"securityRequiredMissing"`
+	// Mandatory options declared by peers that this device could not
+	// understand. Any entry must reject the operation; these names must never
+	// be silently ignored.
+	UnknownMandatoryOptions []string `protobuf:"bytes,9,rep,name=unknownMandatoryOptions,proto3" json:"unknownMandatoryOptions"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *CapabilityNegotiation) Reset() {
 	*x = CapabilityNegotiation{}
-	mi := &file_capability_capability_proto_msgTypes[1]
+	mi := &file_capability_capability_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -337,7 +471,7 @@ func (x *CapabilityNegotiation) String() string {
 func (*CapabilityNegotiation) ProtoMessage() {}
 
 func (x *CapabilityNegotiation) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[1]
+	mi := &file_capability_capability_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -350,7 +484,7 @@ func (x *CapabilityNegotiation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CapabilityNegotiation.ProtoReflect.Descriptor instead.
 func (*CapabilityNegotiation) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{1}
+	return file_capability_capability_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *CapabilityNegotiation) GetConversationID() string {
@@ -395,6 +529,27 @@ func (x *CapabilityNegotiation) GetEvaluatedAt() int64 {
 	return 0
 }
 
+func (x *CapabilityNegotiation) GetPolicyVersion() int64 {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return 0
+}
+
+func (x *CapabilityNegotiation) GetSecurityRequiredMissing() []Capability {
+	if x != nil {
+		return x.SecurityRequiredMissing
+	}
+	return nil
+}
+
+func (x *CapabilityNegotiation) GetUnknownMandatoryOptions() []string {
+	if x != nil {
+		return x.UnknownMandatoryOptions
+	}
+	return nil
+}
+
 type MinimumSecureVersion struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	RequiredVersion string                 `protobuf:"bytes,1,opt,name=requiredVersion,proto3" json:"requiredVersion"`
@@ -406,7 +561,7 @@ type MinimumSecureVersion struct {
 
 func (x *MinimumSecureVersion) Reset() {
 	*x = MinimumSecureVersion{}
-	mi := &file_capability_capability_proto_msgTypes[2]
+	mi := &file_capability_capability_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -418,7 +573,7 @@ func (x *MinimumSecureVersion) String() string {
 func (*MinimumSecureVersion) ProtoMessage() {}
 
 func (x *MinimumSecureVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[2]
+	mi := &file_capability_capability_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -431,7 +586,7 @@ func (x *MinimumSecureVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MinimumSecureVersion.ProtoReflect.Descriptor instead.
 func (*MinimumSecureVersion) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{2}
+	return file_capability_capability_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *MinimumSecureVersion) GetRequiredVersion() string {
@@ -465,7 +620,7 @@ type ReportCapabilitiesReq struct {
 
 func (x *ReportCapabilitiesReq) Reset() {
 	*x = ReportCapabilitiesReq{}
-	mi := &file_capability_capability_proto_msgTypes[3]
+	mi := &file_capability_capability_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -477,7 +632,7 @@ func (x *ReportCapabilitiesReq) String() string {
 func (*ReportCapabilitiesReq) ProtoMessage() {}
 
 func (x *ReportCapabilitiesReq) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[3]
+	mi := &file_capability_capability_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -490,7 +645,7 @@ func (x *ReportCapabilitiesReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportCapabilitiesReq.ProtoReflect.Descriptor instead.
 func (*ReportCapabilitiesReq) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{3}
+	return file_capability_capability_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ReportCapabilitiesReq) GetCapabilities() *ClientCapabilities {
@@ -512,15 +667,22 @@ type ReportCapabilitiesResp struct {
 	CapabilityVersion int64                  `protobuf:"varint,1,opt,name=capabilityVersion,proto3" json:"capabilityVersion"`
 	// Capabilities the server refuses to accept from this build. A missing
 	// security-required capability must block the operation, not hide a feature.
-	Rejected      []Capability              `protobuf:"varint,2,rep,packed,name=rejected,proto3,enum=openim.capability.Capability" json:"rejected"`
-	Reason        CapabilityRejectionReason `protobuf:"varint,3,opt,name=reason,proto3,enum=openim.capability.CapabilityRejectionReason" json:"reason"`
+	Rejected []Capability              `protobuf:"varint,2,rep,packed,name=rejected,proto3,enum=openim.capability.Capability" json:"rejected"`
+	Reason   CapabilityRejectionReason `protobuf:"varint,3,opt,name=reason,proto3,enum=openim.capability.CapabilityRejectionReason" json:"reason"`
+	// Unknown mandatory option names that caused rejection. A non-empty list
+	// means the operation is rejected, not merely that a feature is unavailable.
+	RejectedOptions []string `protobuf:"bytes,4,rep,name=rejectedOptions,proto3" json:"rejectedOptions"`
+	// Server time at which the accepted capability declaration expires. After
+	// this point the client must re-report; an expired declaration must not be
+	// treated as an authenticated capability.
+	ExpiresAt     int64 `protobuf:"varint,5,opt,name=expiresAt,proto3" json:"expiresAt"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReportCapabilitiesResp) Reset() {
 	*x = ReportCapabilitiesResp{}
-	mi := &file_capability_capability_proto_msgTypes[4]
+	mi := &file_capability_capability_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -532,7 +694,7 @@ func (x *ReportCapabilitiesResp) String() string {
 func (*ReportCapabilitiesResp) ProtoMessage() {}
 
 func (x *ReportCapabilitiesResp) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[4]
+	mi := &file_capability_capability_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -545,7 +707,7 @@ func (x *ReportCapabilitiesResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportCapabilitiesResp.ProtoReflect.Descriptor instead.
 func (*ReportCapabilitiesResp) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{4}
+	return file_capability_capability_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ReportCapabilitiesResp) GetCapabilityVersion() int64 {
@@ -569,6 +731,100 @@ func (x *ReportCapabilitiesResp) GetReason() CapabilityRejectionReason {
 	return CapabilityRejectionReason_CAPABILITY_REJECTION_REASON_UNSPECIFIED
 }
 
+func (x *ReportCapabilitiesResp) GetRejectedOptions() []string {
+	if x != nil {
+		return x.RejectedOptions
+	}
+	return nil
+}
+
+func (x *ReportCapabilitiesResp) GetExpiresAt() int64 {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return 0
+}
+
+// The minimum capability policy for a conversation or scope, evaluated
+// against authenticated capabilities. A capability declaration never
+// substitutes for actual protocol verification; this policy only decides
+// which operations are allowed.
+type CapabilityPolicy struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Capabilities that must be supported for ordinary use; a missing entry
+	// only makes the related feature unavailable.
+	Required []Capability `protobuf:"varint,1,rep,packed,name=required,proto3,enum=openim.capability.Capability" json:"required"`
+	// Capabilities whose absence blocks the operation and requires an update;
+	// missing here must never fall back to an unencrypted path.
+	SecurityRequired []Capability `protobuf:"varint,2,rep,packed,name=securityRequired,proto3,enum=openim.capability.Capability" json:"securityRequired"`
+	// Monotonic policy version a client must echo when requesting evaluation.
+	PolicyVersion int64 `protobuf:"varint,3,opt,name=policyVersion,proto3" json:"policyVersion"`
+	// Time this policy was evaluated; a stale evaluation must be recomputed.
+	// WebRTC and media E2EE remain disabled in this phase and must not be
+	// listed as granted by this policy.
+	EvaluatedAt   int64 `protobuf:"varint,4,opt,name=evaluatedAt,proto3" json:"evaluatedAt"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CapabilityPolicy) Reset() {
+	*x = CapabilityPolicy{}
+	mi := &file_capability_capability_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CapabilityPolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CapabilityPolicy) ProtoMessage() {}
+
+func (x *CapabilityPolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_capability_capability_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CapabilityPolicy.ProtoReflect.Descriptor instead.
+func (*CapabilityPolicy) Descriptor() ([]byte, []int) {
+	return file_capability_capability_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *CapabilityPolicy) GetRequired() []Capability {
+	if x != nil {
+		return x.Required
+	}
+	return nil
+}
+
+func (x *CapabilityPolicy) GetSecurityRequired() []Capability {
+	if x != nil {
+		return x.SecurityRequired
+	}
+	return nil
+}
+
+func (x *CapabilityPolicy) GetPolicyVersion() int64 {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return 0
+}
+
+func (x *CapabilityPolicy) GetEvaluatedAt() int64 {
+	if x != nil {
+		return x.EvaluatedAt
+	}
+	return 0
+}
+
 type NegotiateCapabilitiesReq struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	ConversationID string                 `protobuf:"bytes,1,opt,name=conversationID,proto3" json:"conversationID"`
@@ -580,7 +836,7 @@ type NegotiateCapabilitiesReq struct {
 
 func (x *NegotiateCapabilitiesReq) Reset() {
 	*x = NegotiateCapabilitiesReq{}
-	mi := &file_capability_capability_proto_msgTypes[5]
+	mi := &file_capability_capability_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -592,7 +848,7 @@ func (x *NegotiateCapabilitiesReq) String() string {
 func (*NegotiateCapabilitiesReq) ProtoMessage() {}
 
 func (x *NegotiateCapabilitiesReq) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[5]
+	mi := &file_capability_capability_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -605,7 +861,7 @@ func (x *NegotiateCapabilitiesReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NegotiateCapabilitiesReq.ProtoReflect.Descriptor instead.
 func (*NegotiateCapabilitiesReq) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{5}
+	return file_capability_capability_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *NegotiateCapabilitiesReq) GetConversationID() string {
@@ -638,7 +894,7 @@ type NegotiateCapabilitiesResp struct {
 
 func (x *NegotiateCapabilitiesResp) Reset() {
 	*x = NegotiateCapabilitiesResp{}
-	mi := &file_capability_capability_proto_msgTypes[6]
+	mi := &file_capability_capability_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -650,7 +906,7 @@ func (x *NegotiateCapabilitiesResp) String() string {
 func (*NegotiateCapabilitiesResp) ProtoMessage() {}
 
 func (x *NegotiateCapabilitiesResp) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[6]
+	mi := &file_capability_capability_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -663,7 +919,7 @@ func (x *NegotiateCapabilitiesResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NegotiateCapabilitiesResp.ProtoReflect.Descriptor instead.
 func (*NegotiateCapabilitiesResp) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{6}
+	return file_capability_capability_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *NegotiateCapabilitiesResp) GetNegotiation() *CapabilityNegotiation {
@@ -681,7 +937,7 @@ type GetMinimumSecureVersionReq struct {
 
 func (x *GetMinimumSecureVersionReq) Reset() {
 	*x = GetMinimumSecureVersionReq{}
-	mi := &file_capability_capability_proto_msgTypes[7]
+	mi := &file_capability_capability_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -693,7 +949,7 @@ func (x *GetMinimumSecureVersionReq) String() string {
 func (*GetMinimumSecureVersionReq) ProtoMessage() {}
 
 func (x *GetMinimumSecureVersionReq) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[7]
+	mi := &file_capability_capability_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -706,19 +962,22 @@ func (x *GetMinimumSecureVersionReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMinimumSecureVersionReq.ProtoReflect.Descriptor instead.
 func (*GetMinimumSecureVersionReq) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{7}
+	return file_capability_capability_proto_rawDescGZIP(), []int{9}
 }
 
 type GetMinimumSecureVersionResp struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Minimum       *MinimumSecureVersion  `protobuf:"bytes,1,opt,name=minimum,proto3" json:"minimum"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Minimum *MinimumSecureVersion  `protobuf:"bytes,1,opt,name=minimum,proto3" json:"minimum"`
+	// Capability policy in force alongside the minimum secure version, so the
+	// client can distinguish unavailable features from blocking requirements.
+	Policy        *CapabilityPolicy `protobuf:"bytes,2,opt,name=policy,proto3" json:"policy"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetMinimumSecureVersionResp) Reset() {
 	*x = GetMinimumSecureVersionResp{}
-	mi := &file_capability_capability_proto_msgTypes[8]
+	mi := &file_capability_capability_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -730,7 +989,7 @@ func (x *GetMinimumSecureVersionResp) String() string {
 func (*GetMinimumSecureVersionResp) ProtoMessage() {}
 
 func (x *GetMinimumSecureVersionResp) ProtoReflect() protoreflect.Message {
-	mi := &file_capability_capability_proto_msgTypes[8]
+	mi := &file_capability_capability_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -743,7 +1002,7 @@ func (x *GetMinimumSecureVersionResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMinimumSecureVersionResp.ProtoReflect.Descriptor instead.
 func (*GetMinimumSecureVersionResp) Descriptor() ([]byte, []int) {
-	return file_capability_capability_proto_rawDescGZIP(), []int{8}
+	return file_capability_capability_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetMinimumSecureVersionResp) GetMinimum() *MinimumSecureVersion {
@@ -753,11 +1012,21 @@ func (x *GetMinimumSecureVersionResp) GetMinimum() *MinimumSecureVersion {
 	return nil
 }
 
+func (x *GetMinimumSecureVersionResp) GetPolicy() *CapabilityPolicy {
+	if x != nil {
+		return x.Policy
+	}
+	return nil
+}
+
 var File_capability_capability_proto protoreflect.FileDescriptor
 
 const file_capability_capability_proto_rawDesc = "" +
 	"\n" +
-	"\x1bcapability/capability.proto\x12\x11openim.capability\"\xd7\x03\n" +
+	"\x1bcapability/capability.proto\x12\x11openim.capability\"D\n" +
+	"\x10CapabilityOption\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
+	"\tmandatory\x18\x02 \x01(\bR\tmandatory\"\xd6\x05\n" +
 	"\x12ClientCapabilities\x12\x1a\n" +
 	"\bdeviceID\x18\x01 \x01(\tR\bdeviceID\x12\x16\n" +
 	"\x06userID\x18\x02 \x01(\tR\x06userID\x12\x1e\n" +
@@ -775,34 +1044,53 @@ const file_capability_capability_proto_rawDesc = "" +
 	"\x11capabilityVersion\x18\v \x01(\x03R\x11capabilityVersion\x12\x1e\n" +
 	"\n" +
 	"deprecated\x18\f \x01(\bR\n" +
-	"deprecated\"\xc3\x02\n" +
+	"deprecated\x12\x1c\n" +
+	"\tsignature\x18\r \x01(\fR\tsignature\x12.\n" +
+	"\x12signatureAlgorithm\x18\x0e \x01(\tR\x12signatureAlgorithm\x124\n" +
+	"\x15signatureInputVersion\x18\x0f \x01(\tR\x15signatureInputVersion\x12\x1e\n" +
+	"\n" +
+	"keyVersion\x18\x10 \x01(\x03R\n" +
+	"keyVersion\x12\x1a\n" +
+	"\btenantID\x18\x11 \x01(\tR\btenantID\x12=\n" +
+	"\aoptions\x18\x12 \x03(\v2#.openim.capability.CapabilityOptionR\aoptions\"\xfc\x03\n" +
 	"\x15CapabilityNegotiation\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x125\n" +
 	"\x06agreed\x18\x02 \x03(\x0e2\x1d.openim.capability.CapabilityR\x06agreed\x127\n" +
 	"\amissing\x18\x03 \x03(\x0e2\x1d.openim.capability.CapabilityR\amissing\x12D\n" +
 	"\x06reason\x18\x04 \x01(\x0e2,.openim.capability.CapabilityRejectionReasonR\x06reason\x12*\n" +
 	"\x10securityRequired\x18\x05 \x01(\bR\x10securityRequired\x12 \n" +
-	"\vevaluatedAt\x18\x06 \x01(\x03R\vevaluatedAt\"z\n" +
+	"\vevaluatedAt\x18\x06 \x01(\x03R\vevaluatedAt\x12$\n" +
+	"\rpolicyVersion\x18\a \x01(\x03R\rpolicyVersion\x12W\n" +
+	"\x17securityRequiredMissing\x18\b \x03(\x0e2\x1d.openim.capability.CapabilityR\x17securityRequiredMissing\x128\n" +
+	"\x17unknownMandatoryOptions\x18\t \x03(\tR\x17unknownMandatoryOptions\"z\n" +
 	"\x14MinimumSecureVersion\x12(\n" +
 	"\x0frequiredVersion\x18\x01 \x01(\tR\x0frequiredVersion\x12 \n" +
 	"\veffectiveAt\x18\x02 \x01(\x03R\veffectiveAt\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"\x84\x01\n" +
 	"\x15ReportCapabilitiesReq\x12I\n" +
 	"\fcapabilities\x18\x01 \x01(\v2%.openim.capability.ClientCapabilitiesR\fcapabilities\x12 \n" +
-	"\voperationID\x18\x02 \x01(\tR\voperationID\"\xc7\x01\n" +
+	"\voperationID\x18\x02 \x01(\tR\voperationID\"\x8f\x02\n" +
 	"\x16ReportCapabilitiesResp\x12,\n" +
 	"\x11capabilityVersion\x18\x01 \x01(\x03R\x11capabilityVersion\x129\n" +
 	"\brejected\x18\x02 \x03(\x0e2\x1d.openim.capability.CapabilityR\brejected\x12D\n" +
-	"\x06reason\x18\x03 \x01(\x0e2,.openim.capability.CapabilityRejectionReasonR\x06reason\"|\n" +
+	"\x06reason\x18\x03 \x01(\x0e2,.openim.capability.CapabilityRejectionReasonR\x06reason\x12(\n" +
+	"\x0frejectedOptions\x18\x04 \x03(\tR\x0frejectedOptions\x12\x1c\n" +
+	"\texpiresAt\x18\x05 \x01(\x03R\texpiresAt\"\xe0\x01\n" +
+	"\x10CapabilityPolicy\x129\n" +
+	"\brequired\x18\x01 \x03(\x0e2\x1d.openim.capability.CapabilityR\brequired\x12I\n" +
+	"\x10securityRequired\x18\x02 \x03(\x0e2\x1d.openim.capability.CapabilityR\x10securityRequired\x12$\n" +
+	"\rpolicyVersion\x18\x03 \x01(\x03R\rpolicyVersion\x12 \n" +
+	"\vevaluatedAt\x18\x04 \x01(\x03R\vevaluatedAt\"|\n" +
 	"\x18NegotiateCapabilitiesReq\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12\x16\n" +
 	"\x06userID\x18\x02 \x01(\tR\x06userID\x12 \n" +
 	"\voperationID\x18\x03 \x01(\tR\voperationID\"g\n" +
 	"\x19NegotiateCapabilitiesResp\x12J\n" +
 	"\vnegotiation\x18\x01 \x01(\v2(.openim.capability.CapabilityNegotiationR\vnegotiation\"\x1c\n" +
-	"\x1aGetMinimumSecureVersionReq\"`\n" +
+	"\x1aGetMinimumSecureVersionReq\"\x9d\x01\n" +
 	"\x1bGetMinimumSecureVersionResp\x12A\n" +
-	"\aminimum\x18\x01 \x01(\v2'.openim.capability.MinimumSecureVersionR\aminimum*\x9c\x03\n" +
+	"\aminimum\x18\x01 \x01(\v2'.openim.capability.MinimumSecureVersionR\aminimum\x12;\n" +
+	"\x06policy\x18\x02 \x01(\v2#.openim.capability.CapabilityPolicyR\x06policy*\x9c\x03\n" +
 	"\n" +
 	"Capability\x12\x1a\n" +
 	"\x16CAPABILITY_UNSPECIFIED\x10\x00\x12\x1f\n" +
@@ -845,41 +1133,48 @@ func file_capability_capability_proto_rawDescGZIP() []byte {
 }
 
 var file_capability_capability_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_capability_capability_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_capability_capability_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_capability_capability_proto_goTypes = []any{
 	(Capability)(0),                     // 0: openim.capability.Capability
 	(CapabilityRejectionReason)(0),      // 1: openim.capability.CapabilityRejectionReason
-	(*ClientCapabilities)(nil),          // 2: openim.capability.ClientCapabilities
-	(*CapabilityNegotiation)(nil),       // 3: openim.capability.CapabilityNegotiation
-	(*MinimumSecureVersion)(nil),        // 4: openim.capability.MinimumSecureVersion
-	(*ReportCapabilitiesReq)(nil),       // 5: openim.capability.ReportCapabilitiesReq
-	(*ReportCapabilitiesResp)(nil),      // 6: openim.capability.ReportCapabilitiesResp
-	(*NegotiateCapabilitiesReq)(nil),    // 7: openim.capability.NegotiateCapabilitiesReq
-	(*NegotiateCapabilitiesResp)(nil),   // 8: openim.capability.NegotiateCapabilitiesResp
-	(*GetMinimumSecureVersionReq)(nil),  // 9: openim.capability.GetMinimumSecureVersionReq
-	(*GetMinimumSecureVersionResp)(nil), // 10: openim.capability.GetMinimumSecureVersionResp
+	(*CapabilityOption)(nil),            // 2: openim.capability.CapabilityOption
+	(*ClientCapabilities)(nil),          // 3: openim.capability.ClientCapabilities
+	(*CapabilityNegotiation)(nil),       // 4: openim.capability.CapabilityNegotiation
+	(*MinimumSecureVersion)(nil),        // 5: openim.capability.MinimumSecureVersion
+	(*ReportCapabilitiesReq)(nil),       // 6: openim.capability.ReportCapabilitiesReq
+	(*ReportCapabilitiesResp)(nil),      // 7: openim.capability.ReportCapabilitiesResp
+	(*CapabilityPolicy)(nil),            // 8: openim.capability.CapabilityPolicy
+	(*NegotiateCapabilitiesReq)(nil),    // 9: openim.capability.NegotiateCapabilitiesReq
+	(*NegotiateCapabilitiesResp)(nil),   // 10: openim.capability.NegotiateCapabilitiesResp
+	(*GetMinimumSecureVersionReq)(nil),  // 11: openim.capability.GetMinimumSecureVersionReq
+	(*GetMinimumSecureVersionResp)(nil), // 12: openim.capability.GetMinimumSecureVersionResp
 }
 var file_capability_capability_proto_depIdxs = []int32{
 	0,  // 0: openim.capability.ClientCapabilities.capabilities:type_name -> openim.capability.Capability
-	0,  // 1: openim.capability.CapabilityNegotiation.agreed:type_name -> openim.capability.Capability
-	0,  // 2: openim.capability.CapabilityNegotiation.missing:type_name -> openim.capability.Capability
-	1,  // 3: openim.capability.CapabilityNegotiation.reason:type_name -> openim.capability.CapabilityRejectionReason
-	2,  // 4: openim.capability.ReportCapabilitiesReq.capabilities:type_name -> openim.capability.ClientCapabilities
-	0,  // 5: openim.capability.ReportCapabilitiesResp.rejected:type_name -> openim.capability.Capability
-	1,  // 6: openim.capability.ReportCapabilitiesResp.reason:type_name -> openim.capability.CapabilityRejectionReason
-	3,  // 7: openim.capability.NegotiateCapabilitiesResp.negotiation:type_name -> openim.capability.CapabilityNegotiation
-	4,  // 8: openim.capability.GetMinimumSecureVersionResp.minimum:type_name -> openim.capability.MinimumSecureVersion
-	5,  // 9: openim.capability.CapabilityService.ReportCapabilities:input_type -> openim.capability.ReportCapabilitiesReq
-	7,  // 10: openim.capability.CapabilityService.NegotiateCapabilities:input_type -> openim.capability.NegotiateCapabilitiesReq
-	9,  // 11: openim.capability.CapabilityService.GetMinimumSecureVersion:input_type -> openim.capability.GetMinimumSecureVersionReq
-	6,  // 12: openim.capability.CapabilityService.ReportCapabilities:output_type -> openim.capability.ReportCapabilitiesResp
-	8,  // 13: openim.capability.CapabilityService.NegotiateCapabilities:output_type -> openim.capability.NegotiateCapabilitiesResp
-	10, // 14: openim.capability.CapabilityService.GetMinimumSecureVersion:output_type -> openim.capability.GetMinimumSecureVersionResp
-	12, // [12:15] is the sub-list for method output_type
-	9,  // [9:12] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	2,  // 1: openim.capability.ClientCapabilities.options:type_name -> openim.capability.CapabilityOption
+	0,  // 2: openim.capability.CapabilityNegotiation.agreed:type_name -> openim.capability.Capability
+	0,  // 3: openim.capability.CapabilityNegotiation.missing:type_name -> openim.capability.Capability
+	1,  // 4: openim.capability.CapabilityNegotiation.reason:type_name -> openim.capability.CapabilityRejectionReason
+	0,  // 5: openim.capability.CapabilityNegotiation.securityRequiredMissing:type_name -> openim.capability.Capability
+	3,  // 6: openim.capability.ReportCapabilitiesReq.capabilities:type_name -> openim.capability.ClientCapabilities
+	0,  // 7: openim.capability.ReportCapabilitiesResp.rejected:type_name -> openim.capability.Capability
+	1,  // 8: openim.capability.ReportCapabilitiesResp.reason:type_name -> openim.capability.CapabilityRejectionReason
+	0,  // 9: openim.capability.CapabilityPolicy.required:type_name -> openim.capability.Capability
+	0,  // 10: openim.capability.CapabilityPolicy.securityRequired:type_name -> openim.capability.Capability
+	4,  // 11: openim.capability.NegotiateCapabilitiesResp.negotiation:type_name -> openim.capability.CapabilityNegotiation
+	5,  // 12: openim.capability.GetMinimumSecureVersionResp.minimum:type_name -> openim.capability.MinimumSecureVersion
+	8,  // 13: openim.capability.GetMinimumSecureVersionResp.policy:type_name -> openim.capability.CapabilityPolicy
+	6,  // 14: openim.capability.CapabilityService.ReportCapabilities:input_type -> openim.capability.ReportCapabilitiesReq
+	9,  // 15: openim.capability.CapabilityService.NegotiateCapabilities:input_type -> openim.capability.NegotiateCapabilitiesReq
+	11, // 16: openim.capability.CapabilityService.GetMinimumSecureVersion:input_type -> openim.capability.GetMinimumSecureVersionReq
+	7,  // 17: openim.capability.CapabilityService.ReportCapabilities:output_type -> openim.capability.ReportCapabilitiesResp
+	10, // 18: openim.capability.CapabilityService.NegotiateCapabilities:output_type -> openim.capability.NegotiateCapabilitiesResp
+	12, // 19: openim.capability.CapabilityService.GetMinimumSecureVersion:output_type -> openim.capability.GetMinimumSecureVersionResp
+	17, // [17:20] is the sub-list for method output_type
+	14, // [14:17] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_capability_capability_proto_init() }
@@ -893,7 +1188,7 @@ func file_capability_capability_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_capability_capability_proto_rawDesc), len(file_capability_capability_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

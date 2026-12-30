@@ -50,6 +50,16 @@ enum CapabilityRejectionReason {
   CAPABILITY_REJECTION_REASON_LIBRARY_UNAVAILABLE = 6;
 }
 
+// A named, versioned option that travels with a capability declaration.
+message CapabilityOption {
+  string name = 1;
+  // When true the peer must understand this option; an unknown mandatory
+  // option must be rejected instead of ignored, so a sender can never make
+  // security behaviour optional by naming an option the peer cannot parse.
+  // When false an unknown option is ignored because it cannot affect safety.
+  bool mandatory = 2;
+}
+
 // What one device build can do.
 message ClientCapabilities {
   string deviceID = 1;
@@ -66,6 +76,30 @@ message ClientCapabilities {
   // Monotonic per device. A replayed older value must be rejected.
   int64 capabilityVersion = 11;
   bool deprecated = 12;
+  // Signature over the canonical capability declaration, proving that the
+  // declared device identity really issued it. A declaration without a valid
+  // signature is not an authenticated capability, and a capability report
+  // never substitutes for actual protocol verification.
+  bytes signature = 13;
+  // Signature algorithm identifier; unknown or weaker algorithms must be
+  // rejected rather than negotiated down.
+  string signatureAlgorithm = 14;
+  // Version of the canonical signature input format. The signed payload binds
+  // protocol version, purpose, tenant, user, device, key version, validity
+  // window and operation so a declaration cannot be replayed across any of
+  // them.
+  string signatureInputVersion = 15;
+  // Version of the device signing key that produced signature. An older value
+  // must be rejected when a newer key version is known.
+  int64 keyVersion = 16;
+  // Tenant the declaration belongs to; signature verification must bind it so
+  // a declaration cannot be replayed across tenants.
+  string tenantID = 17;
+  // Optional features beyond the capability enum. An unknown option with
+  // mandatory=true must be rejected; an unknown option with mandatory=false is
+  // ignored because it cannot affect safety. WebRTC and media E2EE are off in
+  // this phase, so a client must not report them as supported options.
+  repeated CapabilityOption options = 18;
 }
 
 // Result of intersecting the authenticated capabilities of the devices in a
@@ -79,6 +113,17 @@ message CapabilityNegotiation {
   // hide a feature.
   bool securityRequired = 5;
   int64 evaluatedAt = 6;
+  // Version of the policy that was evaluated; the result is only valid for
+  // exactly this policy version and must be recomputed when it changes.
+  int64 policyVersion = 7;
+  // Missing capabilities that are security-required for this conversation.
+  // Unlike an ordinary missing capability, which only hides a feature, every
+  // entry here must block the operation and prompt for an update.
+  repeated Capability securityRequiredMissing = 8;
+  // Mandatory options declared by peers that this device could not
+  // understand. Any entry must reject the operation; these names must never
+  // be silently ignored.
+  repeated string unknownMandatoryOptions = 9;
 }
 
 message MinimumSecureVersion {
@@ -100,6 +145,32 @@ message ReportCapabilitiesResp {
   // security-required capability must block the operation, not hide a feature.
   repeated Capability rejected = 2;
   CapabilityRejectionReason reason = 3;
+  // Unknown mandatory option names that caused rejection. A non-empty list
+  // means the operation is rejected, not merely that a feature is unavailable.
+  repeated string rejectedOptions = 4;
+  // Server time at which the accepted capability declaration expires. After
+  // this point the client must re-report; an expired declaration must not be
+  // treated as an authenticated capability.
+  int64 expiresAt = 5;
+}
+
+// The minimum capability policy for a conversation or scope, evaluated
+// against authenticated capabilities. A capability declaration never
+// substitutes for actual protocol verification; this policy only decides
+// which operations are allowed.
+message CapabilityPolicy {
+  // Capabilities that must be supported for ordinary use; a missing entry
+  // only makes the related feature unavailable.
+  repeated Capability required = 1;
+  // Capabilities whose absence blocks the operation and requires an update;
+  // missing here must never fall back to an unencrypted path.
+  repeated Capability securityRequired = 2;
+  // Monotonic policy version a client must echo when requesting evaluation.
+  int64 policyVersion = 3;
+  // Time this policy was evaluated; a stale evaluation must be recomputed.
+  // WebRTC and media E2EE remain disabled in this phase and must not be
+  // listed as granted by this policy.
+  int64 evaluatedAt = 4;
 }
 
 message NegotiateCapabilitiesReq {
@@ -116,6 +187,9 @@ message GetMinimumSecureVersionReq {}
 
 message GetMinimumSecureVersionResp {
   MinimumSecureVersion minimum = 1;
+  // Capability policy in force alongside the minimum secure version, so the
+  // client can distinguish unavailable features from blocking requirements.
+  CapabilityPolicy policy = 2;
 }
 
 service CapabilityService {
