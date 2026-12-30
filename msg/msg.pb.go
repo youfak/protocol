@@ -1948,6 +1948,7 @@ type GetMsgByConversationIDsReq struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	ConversationIDs []string               `protobuf:"bytes,1,rep,name=conversationIDs,proto3" json:"conversationIDs"`
 	MaxSeqs         map[string]int64       `protobuf:"bytes,2,rep,name=maxSeqs,proto3" json:"maxSeqs" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	UserID          string                 `protobuf:"bytes,3,opt,name=userID,proto3" json:"userID"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1994,6 +1995,13 @@ func (x *GetMsgByConversationIDsReq) GetMaxSeqs() map[string]int64 {
 		return x.MaxSeqs
 	}
 	return nil
+}
+
+func (x *GetMsgByConversationIDsReq) GetUserID() string {
+	if x != nil {
+		return x.UserID
+	}
+	return ""
 }
 
 type GetMsgByConversationIDsResp struct {
@@ -4823,10 +4831,11 @@ const file_msg_msg_proto_rawDesc = "" +
 	"\amaxSeqs\x18\x01 \x03(\v2%.openim.msg.SeqsInfoResp.MaxSeqsEntryR\amaxSeqs\x1a:\n" +
 	"\fMaxSeqsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xd1\x01\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xe9\x01\n" +
 	"\x1aGetMsgByConversationIDsReq\x12(\n" +
 	"\x0fconversationIDs\x18\x01 \x03(\tR\x0fconversationIDs\x12M\n" +
-	"\amaxSeqs\x18\x02 \x03(\v23.openim.msg.GetMsgByConversationIDsReq.MaxSeqsEntryR\amaxSeqs\x1a:\n" +
+	"\amaxSeqs\x18\x02 \x03(\v23.openim.msg.GetMsgByConversationIDsReq.MaxSeqsEntryR\amaxSeqs\x12\x16\n" +
+	"\x06userID\x18\x03 \x01(\tR\x06userID\x1a:\n" +
 	"\fMaxSeqsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xc4\x01\n" +

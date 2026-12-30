@@ -9,7 +9,13 @@
 # "versions:" header.
 
 PROTOC="${PROTOC:-protoc}"
+PROTOC_GEN_GO="${PROTOC_GEN_GO:-protoc-gen-go}"
+PROTOC_GEN_GO_GRPC="${PROTOC_GEN_GO_GRPC:-protoc-gen-go-grpc}"
 EXPECTED_PROTOC_VERSION="33.2"
+# Keep these pins verbatim in step with protocVersion, protocGenGoVersion and
+# protocGenGoGrpcVersion in magefile.go and with the constants in gen.cmd.
+EXPECTED_PROTOC_GEN_GO_VERSION="v1.36.11"
+EXPECTED_PROTOC_GEN_GO_GRPC_VERSION="v1.6.0"
 
 if ! command -v "$PROTOC" >/dev/null 2>&1; then
     echo "protoc not found; set PROTOC to the pinned binary" >&2
@@ -20,6 +26,45 @@ got="$("$PROTOC" --version 2>/dev/null | tr -d '\r')"
 want="libprotoc ${EXPECTED_PROTOC_VERSION}"
 if [ "$got" != "$want" ]; then
     echo "protoc version mismatch: got '${got}', want '${want}'" >&2
+    exit 1
+fi
+
+# Both plugins rewrite the "versions:" header and the generated bodies, so a
+# mismatched plugin fails here instead of silently rewriting every *.pb.go.
+# The plugins print "<name> <version>"; protoc-gen-go also prints the ".exe"
+# suffix on Windows, so only the last field is compared.
+if ! command -v "$PROTOC_GEN_GO" >/dev/null 2>&1; then
+    echo "protoc-gen-go not found; set PROTOC_GEN_GO to the pinned plugin" >&2
+    exit 1
+fi
+
+got="$("$PROTOC_GEN_GO" --version 2>/dev/null | tr -d '\r')"
+got="${got##* }"
+case "$got" in
+    v*) ;;
+    *) got="v${got}" ;;
+esac
+if [ "$got" != "$EXPECTED_PROTOC_GEN_GO_VERSION" ]; then
+    echo "protoc-gen-go version mismatch: got '${got}', want '${EXPECTED_PROTOC_GEN_GO_VERSION}'" >&2
+    exit 1
+fi
+
+if ! command -v "$PROTOC_GEN_GO_GRPC" >/dev/null 2>&1; then
+    echo "protoc-gen-go-grpc not found; set PROTOC_GEN_GO_GRPC to the pinned plugin" >&2
+    exit 1
+fi
+
+got="$("$PROTOC_GEN_GO_GRPC" --version 2>/dev/null | tr -d '\r')"
+got="${got##* }"
+# A reported version without the leading "v" (protoc-gen-go-grpc prints
+# "1.6.0") is normalised the same way as normalizeVersion in magefile.go.
+# protoc-gen-go already prints "v1.36.11".
+case "$got" in
+    v*) ;;
+    *) got="v${got}" ;;
+esac
+if [ "$got" != "$EXPECTED_PROTOC_GEN_GO_GRPC_VERSION" ]; then
+    echo "protoc-gen-go-grpc version mismatch: got '${got}', want '${EXPECTED_PROTOC_GEN_GO_GRPC_VERSION}'" >&2
     exit 1
 fi
 
@@ -34,7 +79,7 @@ if [ "${#PROTO_NAMES[@]}" -eq 0 ]; then
 fi
 
 for name in "${PROTO_NAMES[@]}"; do
- protoc --go_out=./${name} --go_opt=module=github.com/openimsdk/protocol/${name} ${name}/${name}.proto
+ "$PROTOC" --go_out=./${name} --go_opt=module=github.com/openimsdk/protocol/${name} ${name}/${name}.proto
   if [ $? -ne 0 ]; then
       echo "error processing ${name}.proto (go_out)"
       exit $?
@@ -44,7 +89,7 @@ done
 # generate go-grpc
 
 for name in "${PROTO_NAMES[@]}"; do
- protoc --go-grpc_out=./${name} --go-grpc_opt=module=github.com/openimsdk/protocol/${name} ${name}/${name}.proto
+ "$PROTOC" --go-grpc_out=./${name} --go-grpc_opt=module=github.com/openimsdk/protocol/${name} ${name}/${name}.proto
   if [ $? -ne 0 ]; then
       echo "error processing ${name}.proto (go-grpc_out)"
       exit $?

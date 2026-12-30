@@ -183,6 +183,7 @@ message SeqsInfoResp {
 message GetMsgByConversationIDsReq {
   repeated string conversationIDs = 1;
   map<string, int64> maxSeqs = 2;
+  string userID = 3;
 }
 
 message GetMsgByConversationIDsResp {

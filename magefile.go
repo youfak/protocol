@@ -130,6 +130,57 @@ func checkProtocVersion(protoc string) error {
 	return nil
 }
 
+// reportedVersion returns the version token of a tool's `--version` output.
+//
+// protoc-gen-go reports "protoc-gen-go.exe v1.36.11" on Windows and
+// "protoc-gen-go v1.36.11" elsewhere, while protoc-gen-go-grpc reports
+// "protoc-gen-go-grpc 1.6.0". Comparing the last whitespace-separated token
+// keeps the check identical on every platform and ignores the binary suffix.
+func reportedVersion(out string) string {
+	fields := strings.Fields(out)
+	if len(fields) == 0 {
+		return ""
+	}
+	return normalizeVersion(fields[len(fields)-1])
+}
+
+// normalizeVersion gives a reported version the leading "v" carried by the
+// pinned go install versions, so protoc-gen-go-grpc's "1.6.0" compares equal
+// to protocGenGoGrpcVersion = "v1.6.0". gen.sh and gen.cmd apply the same rule.
+func normalizeVersion(v string) string {
+	if strings.HasPrefix(v, "v") {
+		return v
+	}
+	return "v" + v
+}
+
+// checkPluginVersion fails fast when the plugin that will rewrite the
+// generated files is not the pinned one.
+func checkPluginVersion(name, want string) error {
+	plugin, err := getToolPath(name)
+	if err != nil {
+		return fmt.Errorf("find %s: %w; run `mage dep` to install the pinned plugin", name, err)
+	}
+	out, err := exec.Command(plugin, "--version").Output()
+	if err != nil {
+		return fmt.Errorf("run %s --version: %w", plugin, err)
+	}
+	got := reportedVersion(string(out))
+	if got != want {
+		return fmt.Errorf("%s version mismatch: got %q, want %q; the committed *.pb.go files were generated with %s (see the pinned toolchain in magefile.go)", name, got, want, want)
+	}
+	return nil
+}
+
+// checkPluginVersions fails fast unless both protoc plugins report the pinned
+// versions, so a mismatched plugin cannot silently rewrite every generated file.
+func checkPluginVersions() error {
+	if err := checkPluginVersion("protoc-gen-go", protocGenGoVersion); err != nil {
+		return err
+	}
+	return checkPluginVersion("protoc-gen-go-grpc", protocGenGoGrpcVersion)
+}
+
 // install proto plugin
 func InstallDepend() error {
 	log.SetOutput(os.Stdout)
@@ -229,6 +280,9 @@ func GenGo() error {
 		return err
 	}
 	if err := checkProtocVersion(protoc); err != nil {
+		return err
+	}
+	if err := checkPluginVersions(); err != nil {
 		return err
 	}
 
@@ -586,6 +640,9 @@ func Verify() error {
 		return err
 	}
 	if err := checkProtocVersion(protoc); err != nil {
+		return err
+	}
+	if err := checkPluginVersions(); err != nil {
 		return err
 	}
 
