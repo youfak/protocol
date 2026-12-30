@@ -346,11 +346,30 @@ type GetUserTokenReq struct {
 	// field ignores it and returns an unbound token, which the client detects
 	// through parseTokenResp.deviceBound.
 	DeviceID string `protobuf:"bytes,3,opt,name=deviceID,proto3" json:"deviceID"`
-	// Proof that the caller holds the private half of the device identity key.
-	// The server must verify it against the registered device before binding a
-	// token, and must never bind a token to a device whose proof is missing or
-	// invalid.
-	DeviceProof   []byte `protobuf:"bytes,4,opt,name=deviceProof,proto3" json:"deviceProof"`
+	// Proof that the caller holds the private half of the DEVICE SIGNING KEY.
+	//
+	// It is an Ed25519 signature over the canonical CBOR token binding input
+	// (docs/protocol/device-signature-inputs.md section 4.6). The server must
+	// verify it against the registered device before binding a token, and must
+	// never bind a token to a device whose proof is missing or invalid.
+	//
+	// Corrected meaning: an earlier draft described this as a proof for the
+	// device identity key. ADR 0004 fixes the signer to the device signing key,
+	// because the Signal identity key must never be reused as an
+	// application-layer signing key. The field number is unchanged.
+	DeviceProof []byte `protobuf:"bytes,4,opt,name=deviceProof,proto3" json:"deviceProof"`
+	// Unix milliseconds. Both are part of the signed token binding input, so
+	// the server can rebuild the exact bytes the device signed.
+	DeviceProofIssuedAt  int64 `protobuf:"varint,5,opt,name=deviceProofIssuedAt,proto3" json:"deviceProofIssuedAt"`
+	DeviceProofExpiresAt int64 `protobuf:"varint,6,opt,name=deviceProofExpiresAt,proto3" json:"deviceProofExpiresAt"`
+	// Key version of the device signing key that produced deviceProof.
+	DeviceKeyVersion int64 `protobuf:"varint,7,opt,name=deviceKeyVersion,proto3" json:"deviceKeyVersion"`
+	// Version of the canonical signing input, for example
+	// "openim.device.sig.v1". An unknown version must be refused, never
+	// interpreted.
+	DeviceSignatureInputVersion string `protobuf:"bytes,8,opt,name=deviceSignatureInputVersion,proto3" json:"deviceSignatureInputVersion"`
+	// Operation the proof is bound to. It is part of the signed bytes.
+	OperationID   string `protobuf:"bytes,9,opt,name=operationID,proto3" json:"operationID"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -411,6 +430,41 @@ func (x *GetUserTokenReq) GetDeviceProof() []byte {
 		return x.DeviceProof
 	}
 	return nil
+}
+
+func (x *GetUserTokenReq) GetDeviceProofIssuedAt() int64 {
+	if x != nil {
+		return x.DeviceProofIssuedAt
+	}
+	return 0
+}
+
+func (x *GetUserTokenReq) GetDeviceProofExpiresAt() int64 {
+	if x != nil {
+		return x.DeviceProofExpiresAt
+	}
+	return 0
+}
+
+func (x *GetUserTokenReq) GetDeviceKeyVersion() int64 {
+	if x != nil {
+		return x.DeviceKeyVersion
+	}
+	return 0
+}
+
+func (x *GetUserTokenReq) GetDeviceSignatureInputVersion() string {
+	if x != nil {
+		return x.DeviceSignatureInputVersion
+	}
+	return ""
+}
+
+func (x *GetUserTokenReq) GetOperationID() string {
+	if x != nil {
+		return x.OperationID
+	}
+	return ""
 }
 
 type GetUserTokenResp struct {
@@ -763,14 +817,19 @@ const file_auth_auth_proto_rawDesc = "" +
 	"platformID\x12,\n" +
 	"\x11expireTimeSeconds\x18\x04 \x01(\x03R\x11expireTimeSeconds\x12\x1a\n" +
 	"\bdeviceID\x18\x05 \x01(\tR\bdeviceID\x12 \n" +
-	"\vdeviceBound\x18\x06 \x01(\bR\vdeviceBoundJ\x04\b\x03\x10\x04\"\x87\x01\n" +
+	"\vdeviceBound\x18\x06 \x01(\bR\vdeviceBoundJ\x04\b\x03\x10\x04\"\xfd\x02\n" +
 	"\x0fgetUserTokenReq\x12\x1e\n" +
 	"\n" +
 	"platformID\x18\x01 \x01(\x05R\n" +
 	"platformID\x12\x16\n" +
 	"\x06userID\x18\x02 \x01(\tR\x06userID\x12\x1a\n" +
 	"\bdeviceID\x18\x03 \x01(\tR\bdeviceID\x12 \n" +
-	"\vdeviceProof\x18\x04 \x01(\fR\vdeviceProof\"V\n" +
+	"\vdeviceProof\x18\x04 \x01(\fR\vdeviceProof\x120\n" +
+	"\x13deviceProofIssuedAt\x18\x05 \x01(\x03R\x13deviceProofIssuedAt\x122\n" +
+	"\x14deviceProofExpiresAt\x18\x06 \x01(\x03R\x14deviceProofExpiresAt\x12*\n" +
+	"\x10deviceKeyVersion\x18\a \x01(\x03R\x10deviceKeyVersion\x12@\n" +
+	"\x1bdeviceSignatureInputVersion\x18\b \x01(\tR\x1bdeviceSignatureInputVersion\x12 \n" +
+	"\voperationID\x18\t \x01(\tR\voperationID\"V\n" +
 	"\x10getUserTokenResp\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12,\n" +
 	"\x11expireTimeSeconds\x18\x02 \x01(\x03R\x11expireTimeSeconds\"t\n" +

@@ -829,8 +829,16 @@ type GetStatusResp struct {
 	// The protocol version this deployment speaks. A client that cannot speak it
 	// must be refused, not downgraded.
 	ProtocolVersion string `protobuf:"bytes,8,opt,name=protocolVersion,proto3" json:"protocolVersion"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Service instance or tenant identifier. Device trust signatures are bound
+	// to it, so a signature made against one deployment cannot be replayed
+	// against another (ADR 0004 section 2.4).
+	TenantID string `protobuf:"bytes,9,opt,name=tenantID,proto3" json:"tenantID"`
+	// Version of the canonical device signature input this deployment speaks,
+	// for example "openim.device.sig.v1". A client that cannot produce it must
+	// be refused, never downgraded.
+	SignatureInputVersion string `protobuf:"bytes,10,opt,name=signatureInputVersion,proto3" json:"signatureInputVersion"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *GetStatusResp) Reset() {
@@ -915,6 +923,20 @@ func (x *GetStatusResp) GetServerTime() int64 {
 func (x *GetStatusResp) GetProtocolVersion() string {
 	if x != nil {
 		return x.ProtocolVersion
+	}
+	return ""
+}
+
+func (x *GetStatusResp) GetTenantID() string {
+	if x != nil {
+		return x.TenantID
+	}
+	return ""
+}
+
+func (x *GetStatusResp) GetSignatureInputVersion() string {
+	if x != nil {
+		return x.SignatureInputVersion
 	}
 	return ""
 }
@@ -1170,7 +1192,7 @@ const file_e2ee_e2ee_proto_rawDesc = "" +
 	"occurredAt\x12\"\n" +
 	"\fstateVersion\x18\x06 \x01(\x03R\fstateVersion\x12\x16\n" +
 	"\x06detail\x18\a \x01(\tR\x06detail\"\x0e\n" +
-	"\fGetStatusReq\"\xc9\x02\n" +
+	"\fGetStatusReq\"\x9b\x03\n" +
 	"\rGetStatusResp\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12 \n" +
 	"\vuserVisible\x18\x02 \x01(\bR\vuserVisible\x12*\n" +
@@ -1181,7 +1203,10 @@ const file_e2ee_e2ee_proto_rawDesc = "" +
 	"\n" +
 	"serverTime\x18\a \x01(\x03R\n" +
 	"serverTime\x12(\n" +
-	"\x0fprotocolVersion\x18\b \x01(\tR\x0fprotocolVersion\"I\n" +
+	"\x0fprotocolVersion\x18\b \x01(\tR\x0fprotocolVersion\x12\x1a\n" +
+	"\btenantID\x18\t \x01(\tR\btenantID\x124\n" +
+	"\x15signatureInputVersion\x18\n" +
+	" \x01(\tR\x15signatureInputVersion\"I\n" +
 	"\x1fGetConversationSecurityStateReq\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\"`\n" +
 	" GetConversationSecurityStateResp\x12<\n" +

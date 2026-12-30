@@ -50,10 +50,15 @@ func TestParseTokenRespFieldNumbersAreStable(t *testing.T) {
 
 func TestGetUserTokenReqFieldNumbersAreStable(t *testing.T) {
 	assertFieldNumbers(t, &GetUserTokenReq{}, map[string]int32{
-		"platformID":  1,
-		"userID":      2,
-		"deviceID":    3,
-		"deviceProof": 4,
+		"platformID":                  1,
+		"userID":                      2,
+		"deviceID":                    3,
+		"deviceProof":                 4,
+		"deviceProofIssuedAt":         5,
+		"deviceProofExpiresAt":        6,
+		"deviceKeyVersion":            7,
+		"deviceSignatureInputVersion": 8,
+		"operationID":                 9,
 	})
 }
 

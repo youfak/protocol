@@ -6,6 +6,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func appendUnknownField(b []byte, fieldNum uint64, payload []byte) []byte {
@@ -159,6 +160,19 @@ func TestProtocolKindsAreDistinct(t *testing.T) {
 	// apart would try to decrypt with the wrong protocol.
 	if ProtocolKind_PROTOCOL_KIND_SIGNAL == ProtocolKind_PROTOCOL_KIND_MLS {
 		t.Fatal("Signal and MLS must be different protocol kinds")
+	}
+}
+
+// TestGetStatusCarriesSignatureBinding pins that a client can learn the tenant
+// identifier and the canonical signature input version it must bind its device
+// trust signatures to (ADR 0004 section 2.4). Without them a client cannot
+// produce a signature the server will accept, and it must not guess.
+func TestGetStatusCarriesSignatureBinding(t *testing.T) {
+	fields := (&GetStatusResp{}).ProtoReflect().Descriptor().Fields()
+	for _, name := range []string{"tenantID", "signatureInputVersion"} {
+		if fields.ByName(protoreflect.Name(name)) == nil {
+			t.Fatalf("GetStatusResp must carry %q", name)
+		}
 	}
 }
 

@@ -80,6 +80,22 @@ enum DeviceAuthorizationOutcome {
   DEVICE_AUTHORIZATION_OUTCOME_NOT_AUTHORIZED_TO_APPROVE = 5;
 }
 
+// Signature algorithm for application-layer device trust and directory
+// signatures (ADR 0004).
+//
+// The value identifies an algorithm; it is never a negotiation. An
+// unspecified or unknown algorithm must be rejected, and a deployment must
+// never fall back to a weaker one.
+//
+// Values from 2 upwards are unassigned on purpose: they are the extension
+// space for future algorithms, including post-quantum signatures. They must
+// never be assigned to something weaker than ED25519.
+enum SignatureAlgorithm {
+  SIGNATURE_ALGORITHM_UNSPECIFIED = 0;
+  // Ed25519 (RFC 8032). The only algorithm this build accepts.
+  SIGNATURE_ALGORITHM_ED25519 = 1;
+}
+
 // Identity of one authorized device.
 message DeviceIdentity {
   string deviceID = 1;
@@ -98,6 +114,18 @@ message DeviceIdentity {
   int64 lastActiveAt = 9;
   // Unix milliseconds, server time. 0 when idle expiry is not configured.
   int64 idleExpiresAt = 10;
+  // Device Signing Key public half (Ed25519, 32 bytes).
+  //
+  // This key is separate from the Signal identity key and from the MLS
+  // signature key: protocol-internal keys are never reused as the
+  // application-layer authorization signing key (ADR 0004 section 2.2).
+  bytes signingPublicKey = 11;
+  SignatureAlgorithm signatureAlgorithm = 12;
+  // Monotonic per device. A signature made with an older key version must be
+  // rejected once a newer version is registered.
+  int64 signingKeyVersion = 13;
+  // MLS signature public key bound to this device by the signing key.
+  bytes mlsSignaturePublicKey = 14;
 }
 
 // What the directory publishes for one device.
@@ -110,7 +138,14 @@ message PublicKeyDirectoryEntry {
   bytes identityPublicKey = 3;
   bytes signedPreKey = 4;
   int64 signedPreKeyID = 5;
-  // Signature by the identity key over the fields above.
+  // Ed25519 signature by the DEVICE SIGNING KEY over the canonical CBOR
+  // signing input of a directory entry
+  // (docs/protocol/device-signature-inputs.md section 4.5).
+  //
+  // Corrected meaning: an earlier draft of this comment said "by the identity
+  // key". ADR 0004 fixes the signer to the device signing key, because the
+  // Signal identity key must never be reused as an application-layer signing
+  // key. The field number is unchanged and no released build consumed it.
   bytes signature = 6;
   // Unix milliseconds, server time.
   int64 expiresAt = 7;
@@ -119,6 +154,20 @@ message PublicKeyDirectoryEntry {
   int64 directoryVersion = 8;
   // Global ordering, used by key transparency proofs.
   int64 sequence = 9;
+  // Device Signing Key public half this entry was signed with.
+  bytes signingPublicKey = 10;
+  SignatureAlgorithm signatureAlgorithm = 11;
+  // MLS signature public key bound by the signing key.
+  bytes mlsSignaturePublicKey = 12;
+  // Key version this entry was signed with.
+  int64 keyVersion = 13;
+  // Version of the canonical signing input, for example
+  // "openim.device.sig.v1". An unknown version must be rejected.
+  string signatureInputVersion = 14;
+  // Service instance or tenant identifier the signature is bound to.
+  string tenantID = 15;
+  // Unix milliseconds, part of the signed directory entry input.
+  int64 issuedAt = 16;
 }
 
 // One-time key material offered to a peer that starts a session.
@@ -142,6 +191,11 @@ message DeviceTrustRecord {
   string reason = 6;
   // Monotonic. A stale record must never be applied over a newer one.
   int64 version = 7;
+  // Signature by the device that caused the change, so other clients can
+  // verify the trust chain independently of the server.
+  bytes evidenceSignature = 8;
+  SignatureAlgorithm signatureAlgorithm = 9;
+  string signatureInputVersion = 10;
 }
 
 // Short-lived, single-use challenge for authorizing a new device.
@@ -163,6 +217,18 @@ message DeviceAuthChallenge {
   // Shown to the authorizing user as an alerting hint only. It is retained
   // minimally and must never be treated as a precise location.
   string approximateRegion = 11;
+  // Device Signing Key public half of the requesting device.
+  bytes requestingSigningPublicKey = 12;
+  // MLS signature public key of the requesting device.
+  bytes requestingMLSSignaturePublicKey = 13;
+  SignatureAlgorithm signatureAlgorithm = 14;
+  int64 keyVersion = 15;
+  // Directory version at issuance. The authorization signature binds it, so an
+  // authorization cannot be replayed against a rolled-back directory.
+  int64 directoryVersion = 16;
+  // Service instance or tenant identifier the authorization must be bound to.
+  string tenantID = 17;
+  string signatureInputVersion = 18;
 }
 
 message DeviceAuthorizationReq {
@@ -174,6 +240,11 @@ message DeviceAuthorizationReq {
   // Which path authorized the device. A recovery path must not be recorded as
   // a trusted-device approval.
   DeviceAuthorizationMethod method = 5;
+  SignatureAlgorithm signatureAlgorithm = 6;
+  string signatureInputVersion = 7;
+  // Unix milliseconds. The signed authorization input binds it, so a
+  // long-lived authorization signature cannot be replayed later.
+  int64 expiresAt = 8;
 }
 
 message DeviceAuthorizationResp {
@@ -201,6 +272,16 @@ message DeviceRevocationNotice {
   // False for an ordinary sign-out, which must not be presented as a loss of
   // trust and must not trigger key rotation.
   bool revokesTrust = 7;
+  // Directory version after the revocation. Monotonic: a lower version than
+  // the one already held must be rejected.
+  int64 directoryVersion = 8;
+  // The device that signed the revocation. Empty for a recovery flow.
+  string revokedByDeviceID = 9;
+  // Signature by the revoking device over the canonical CBOR signing input of
+  // a revocation, so other clients can verify it independently.
+  bytes revocationSignature = 10;
+  SignatureAlgorithm signatureAlgorithm = 11;
+  string signatureInputVersion = 12;
 }
 
 // Per-account device policy (section 35).
@@ -258,13 +339,76 @@ message GetDevicePolicyResp {
   int32 currentDevices = 2;
 }
 
+// Rotation of a device's own key material (ADR 0004 section 2.6).
+//
+// The rotation is signed by the device's CURRENT signing key and binds the new
+// public material, so a rotation cannot be replayed into another device or
+// against an older key version.
+message RotateDeviceKeysReq {
+  string deviceID = 1;
+  bytes newSigningPublicKey = 2;
+  bytes newIdentityPublicKey = 3;
+  bytes newMLSSignaturePublicKey = 4;
+  int64 oldKeyVersion = 5;
+  int64 newKeyVersion = 6;
+  bytes rotationSignature = 7;
+  SignatureAlgorithm signatureAlgorithm = 8;
+  string signatureInputVersion = 9;
+  string operationID = 10;
+  // Unix milliseconds, part of the signed rotation input.
+  int64 issuedAt = 11;
+  int64 expiresAt = 12;
+}
+
+message RotateDeviceKeysResp {
+  DeviceIdentity device = 1;
+  int64 directoryVersion = 2;
+}
+
+// A signed statement about the directory as a whole.
+//
+// It is signed by the independent server directory signing key, which must
+// never be a user device key, the JWT key or a TLS key (ADR 0004 section 2.2).
+// A checkpoint proves consistency and detects rollback; it does NOT grant
+// trust in a new device. A client must still verify every device signature and
+// every authorization evidence itself.
+message DirectoryCheckpoint {
+  int64 directoryVersion = 1;
+  int64 sequence = 2;
+  int64 issuedAt = 3;
+  // Merkle root of the directory at this version. Empty until the key
+  // transparency implementation lands.
+  bytes rootHash = 4;
+  bytes signature = 5;
+  SignatureAlgorithm signatureAlgorithm = 6;
+  string signatureInputVersion = 7;
+  // Identifier of the directory signing key, so a rotation of that key is
+  // visible rather than silent.
+  string keyID = 8;
+  // Reserved for key transparency. Empty until implemented: while it is empty
+  // the deployment must not claim to defend fully against a malicious server
+  // substituting public keys.
+  DirectoryTransparencyProof transparency = 9;
+}
+
+// Reserved for the key transparency design (ADR 0004 section 2.5).
+//
+// Nothing populates this message yet. The proof algorithms must come from a
+// reviewed transparency scheme; inventing one is forbidden.
+message DirectoryTransparencyProof {
+  bytes inclusionProof = 1;
+  bytes consistencyProof = 2;
+  int64 treeSize = 3;
+  int64 checkpointVersion = 4;
+}
+
 // ---- RPC ----
 //
 // The service is declared here so that the server and every platform bind the
-// same contract. The device, directory and key package handlers are implemented
-// in T2.3; until then the server must reject them with an explicit
-// "not implemented" error and must never return a success that implies the
-// operation happened.
+// same contract. The device and directory handlers are implemented by the
+// server (T2.3). The key package handlers belong to T2.5: until then the server
+// must reject them with an explicit "not implemented" error and must never
+// return a success that implies the operation happened.
 
 message RegisterDeviceReq {
   // The caller is identified by the authenticated context, never by this field.
@@ -272,9 +416,26 @@ message RegisterDeviceReq {
   DevicePlatform platform = 2;
   bytes identityPublicKey = 3;
   string deviceName = 4;
-  // Proof that the caller holds the private half of identityPublicKey.
+  // Proof that the caller holds the private half of the Device Signing Key.
+  //
+  // It is an Ed25519 signature by the device signing key over the canonical
+  // CBOR signing input of a first registration
+  // (docs/protocol/device-signature-inputs.md section 4.1). Corrected meaning:
+  // an earlier draft described it as a proof for identityPublicKey.
   bytes proof = 5;
   string operationID = 6;
+  // Device Signing Key public half (Ed25519, 32 bytes). Required: registration
+  // cannot be verified without it.
+  bytes signingPublicKey = 7;
+  SignatureAlgorithm signatureAlgorithm = 8;
+  // MLS signature public key bound by the signing key.
+  bytes mlsSignaturePublicKey = 9;
+  int64 keyVersion = 10;
+  string signatureInputVersion = 11;
+  // Unix milliseconds. Both are part of the signed registration input, so the
+  // server can rebuild the exact bytes the client signed.
+  int64 issuedAt = 12;
+  int64 expiresAt = 13;
 }
 
 message RegisterDeviceResp {
@@ -301,6 +462,25 @@ message RevokeDeviceReq {
   string reason = 2;
   bool revokeAllOtherDevices = 3;
   string operationID = 4;
+  // Signature by the revoking device over the canonical CBOR signing input of
+  // a revocation. The caller is identified by the authenticated context, but
+  // the revocation itself must be signed by a device that may revoke.
+  bytes revocationSignature = 5;
+  SignatureAlgorithm signatureAlgorithm = 6;
+  string signatureInputVersion = 7;
+  // The directory version the caller believes is current. A mismatch must be
+  // refused rather than silently applied, so a stale client cannot roll the
+  // directory back.
+  int64 expectedDirectoryVersion = 8;
+  // False for an ordinary sign-out of this device only. It must not be
+  // presented as a loss of trust and must not trigger key rotation.
+  bool revokesTrust = 9;
+  // Unix milliseconds, part of the signed revocation input.
+  int64 issuedAt = 10;
+  int64 expiresAt = 11;
+  // The device that signs the revocation. It must belong to the caller and be
+  // allowed to act; an administrator cannot revoke on behalf of a user.
+  string authorizingDeviceID = 12;
 }
 
 message RevokeDeviceResp {
@@ -325,6 +505,10 @@ message ListDevicesResp {
   repeated DeviceIdentity devices = 1;
   repeated DeviceTrustRecord trusts = 2;
   int64 directoryVersion = 3;
+  // Signed by the independent server directory signing key. It proves
+  // consistency, not trust: a client must still verify each device signature
+  // and authorization evidence itself.
+  DirectoryCheckpoint checkpoint = 4;
 }
 
 message PublishDirectoryEntryReq {
@@ -349,6 +533,7 @@ message GetDirectoryEntriesResp {
   repeated PublicKeyDirectoryEntry entries = 1;
   int64 directoryVersion = 2;
   bool hasMore = 3;
+  DirectoryCheckpoint checkpoint = 4;
 }
 
 message UploadKeyPackagesReq {
@@ -392,6 +577,8 @@ service DeviceService {
   rpc UploadKeyPackages(UploadKeyPackagesReq) returns (UploadKeyPackagesResp);
   // Consumes one key package atomically.
   rpc FetchKeyPackage(FetchKeyPackageReq) returns (FetchKeyPackageResp);
+  // Rotates the caller's own key material. It never changes trust.
+  rpc RotateDeviceKeys(RotateDeviceKeysReq) returns (RotateDeviceKeysResp);
   // Renames a device the caller owns. It never changes trust.
   rpc RenameDevice(RenameDeviceReq) returns (RenameDeviceResp);
   rpc ListDeviceLoginRecords(ListDeviceLoginRecordsReq) returns (ListDeviceLoginRecordsResp);

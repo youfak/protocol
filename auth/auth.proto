@@ -45,11 +45,30 @@ message getUserTokenReq {
   // field ignores it and returns an unbound token, which the client detects
   // through parseTokenResp.deviceBound.
   string deviceID = 3;
-  // Proof that the caller holds the private half of the device identity key.
-  // The server must verify it against the registered device before binding a
-  // token, and must never bind a token to a device whose proof is missing or
-  // invalid.
+  // Proof that the caller holds the private half of the DEVICE SIGNING KEY.
+  //
+  // It is an Ed25519 signature over the canonical CBOR token binding input
+  // (docs/protocol/device-signature-inputs.md section 4.6). The server must
+  // verify it against the registered device before binding a token, and must
+  // never bind a token to a device whose proof is missing or invalid.
+  //
+  // Corrected meaning: an earlier draft described this as a proof for the
+  // device identity key. ADR 0004 fixes the signer to the device signing key,
+  // because the Signal identity key must never be reused as an
+  // application-layer signing key. The field number is unchanged.
   bytes deviceProof = 4;
+  // Unix milliseconds. Both are part of the signed token binding input, so
+  // the server can rebuild the exact bytes the device signed.
+  int64 deviceProofIssuedAt = 5;
+  int64 deviceProofExpiresAt = 6;
+  // Key version of the device signing key that produced deviceProof.
+  int64 deviceKeyVersion = 7;
+  // Version of the canonical signing input, for example
+  // "openim.device.sig.v1". An unknown version must be refused, never
+  // interpreted.
+  string deviceSignatureInputVersion = 8;
+  // Operation the proof is bound to. It is part of the signed bytes.
+  string operationID = 9;
 }
 
 message getUserTokenResp {

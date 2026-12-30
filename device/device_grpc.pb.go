@@ -28,6 +28,7 @@ const (
 	DeviceService_GetDirectoryEntries_FullMethodName    = "/openim.device.DeviceService/GetDirectoryEntries"
 	DeviceService_UploadKeyPackages_FullMethodName      = "/openim.device.DeviceService/UploadKeyPackages"
 	DeviceService_FetchKeyPackage_FullMethodName        = "/openim.device.DeviceService/FetchKeyPackage"
+	DeviceService_RotateDeviceKeys_FullMethodName       = "/openim.device.DeviceService/RotateDeviceKeys"
 	DeviceService_RenameDevice_FullMethodName           = "/openim.device.DeviceService/RenameDevice"
 	DeviceService_ListDeviceLoginRecords_FullMethodName = "/openim.device.DeviceService/ListDeviceLoginRecords"
 	DeviceService_GetDevicePolicy_FullMethodName        = "/openim.device.DeviceService/GetDevicePolicy"
@@ -52,6 +53,8 @@ type DeviceServiceClient interface {
 	UploadKeyPackages(ctx context.Context, in *UploadKeyPackagesReq, opts ...grpc.CallOption) (*UploadKeyPackagesResp, error)
 	// Consumes one key package atomically.
 	FetchKeyPackage(ctx context.Context, in *FetchKeyPackageReq, opts ...grpc.CallOption) (*FetchKeyPackageResp, error)
+	// Rotates the caller's own key material. It never changes trust.
+	RotateDeviceKeys(ctx context.Context, in *RotateDeviceKeysReq, opts ...grpc.CallOption) (*RotateDeviceKeysResp, error)
 	// Renames a device the caller owns. It never changes trust.
 	RenameDevice(ctx context.Context, in *RenameDeviceReq, opts ...grpc.CallOption) (*RenameDeviceResp, error)
 	ListDeviceLoginRecords(ctx context.Context, in *ListDeviceLoginRecordsReq, opts ...grpc.CallOption) (*ListDeviceLoginRecordsResp, error)
@@ -156,6 +159,16 @@ func (c *deviceServiceClient) FetchKeyPackage(ctx context.Context, in *FetchKeyP
 	return out, nil
 }
 
+func (c *deviceServiceClient) RotateDeviceKeys(ctx context.Context, in *RotateDeviceKeysReq, opts ...grpc.CallOption) (*RotateDeviceKeysResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RotateDeviceKeysResp)
+	err := c.cc.Invoke(ctx, DeviceService_RotateDeviceKeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *deviceServiceClient) RenameDevice(ctx context.Context, in *RenameDeviceReq, opts ...grpc.CallOption) (*RenameDeviceResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RenameDeviceResp)
@@ -205,6 +218,8 @@ type DeviceServiceServer interface {
 	UploadKeyPackages(context.Context, *UploadKeyPackagesReq) (*UploadKeyPackagesResp, error)
 	// Consumes one key package atomically.
 	FetchKeyPackage(context.Context, *FetchKeyPackageReq) (*FetchKeyPackageResp, error)
+	// Rotates the caller's own key material. It never changes trust.
+	RotateDeviceKeys(context.Context, *RotateDeviceKeysReq) (*RotateDeviceKeysResp, error)
 	// Renames a device the caller owns. It never changes trust.
 	RenameDevice(context.Context, *RenameDeviceReq) (*RenameDeviceResp, error)
 	ListDeviceLoginRecords(context.Context, *ListDeviceLoginRecordsReq) (*ListDeviceLoginRecordsResp, error)
@@ -245,6 +260,9 @@ func (UnimplementedDeviceServiceServer) UploadKeyPackages(context.Context, *Uplo
 }
 func (UnimplementedDeviceServiceServer) FetchKeyPackage(context.Context, *FetchKeyPackageReq) (*FetchKeyPackageResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method FetchKeyPackage not implemented")
+}
+func (UnimplementedDeviceServiceServer) RotateDeviceKeys(context.Context, *RotateDeviceKeysReq) (*RotateDeviceKeysResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method RotateDeviceKeys not implemented")
 }
 func (UnimplementedDeviceServiceServer) RenameDevice(context.Context, *RenameDeviceReq) (*RenameDeviceResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method RenameDevice not implemented")
@@ -438,6 +456,24 @@ func _DeviceService_FetchKeyPackage_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DeviceService_RotateDeviceKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RotateDeviceKeysReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DeviceServiceServer).RotateDeviceKeys(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DeviceService_RotateDeviceKeys_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DeviceServiceServer).RotateDeviceKeys(ctx, req.(*RotateDeviceKeysReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _DeviceService_RenameDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RenameDeviceReq)
 	if err := dec(in); err != nil {
@@ -534,6 +570,10 @@ var DeviceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "FetchKeyPackage",
 			Handler:    _DeviceService_FetchKeyPackage_Handler,
+		},
+		{
+			MethodName: "RotateDeviceKeys",
+			Handler:    _DeviceService_RotateDeviceKeys_Handler,
 		},
 		{
 			MethodName: "RenameDevice",

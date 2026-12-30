@@ -187,6 +187,14 @@ message GetStatusResp {
   // The protocol version this deployment speaks. A client that cannot speak it
   // must be refused, not downgraded.
   string protocolVersion = 8;
+  // Service instance or tenant identifier. Device trust signatures are bound
+  // to it, so a signature made against one deployment cannot be replayed
+  // against another (ADR 0004 section 2.4).
+  string tenantID = 9;
+  // Version of the canonical device signature input this deployment speaks,
+  // for example "openim.device.sig.v1". A client that cannot produce it must
+  // be refused, never downgraded.
+  string signatureInputVersion = 10;
 }
 
 message GetConversationSecurityStateReq {
