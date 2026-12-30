@@ -215,9 +215,29 @@ func (AttachmentStoragePolicy) EnumDescriptor() ([]byte, []int) {
 	return file_attachment_attachment_proto_rawDescGZIP(), []int{2}
 }
 
-// What happened to one attachment object.
+// What happened to one attachment object, or to one message reference to it.
 //
-// Values from 6 upwards are unassigned on purpose.
+// Values 1 to 5 are OBJECT level. Their numbers and their meaning are frozen:
+// they must never be renumbered, removed or redefined (AGENTS.md section 109).
+//
+// Values 6 to 8 are REFERENCE level and carry the event contract of
+// AGENTS.md section 87 (ADR 0014). A reference level kind describes ONE
+// message reference to an object, never the physical object as a whole.
+//
+// The two levels must never be confused:
+//
+//   - DESTROY_REQUESTED (3) says that every client controlled copy of the
+//     OBJECT must be destroyed. It is not the contract event
+//     `attachment.destroyed.v1`, and receiving it does not mean that a
+//     reference was destroyed.
+//   - DELETED (4) says that the remote object is physically gone. It is not
+//     the contract event `attachment.destroyed.v1` either: that contract event
+//     is reference level and carries `destroyVersion`.
+//   - DELETE_FAILED (5) is an operational fact. It must never be delivered as
+//     a client facing event and must never be read as permission to keep
+//     downloading.
+//
+// Values from 9 upwards are unassigned on purpose.
 type AttachmentLifecycleEventKind int32
 
 const (
@@ -236,6 +256,31 @@ const (
 	// A deletion could not be completed. This is an operational event; it must
 	// never be read as permission to keep downloading.
 	AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED AttachmentLifecycleEventKind = 5
+	// Access to ONE reference was revoked. It is the contract event
+	// `attachment.access_revoked.v1` and carries `reason`.
+	//
+	// It must never be reported in place of DESTROY_REQUESTED, and
+	// DESTROY_REQUESTED must never be reported in place of it. Whenever every
+	// client controlled copy has to be destroyed, DESTROY_REQUESTED must still
+	// be emitted: this kind must never weaken an all-device destruction.
+	//
+	// Revoking access to one reference says nothing about the other references
+	// of the same object, and nothing about whether the object still exists.
+	AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_ACCESS_REVOKED AttachmentLifecycleEventKind = 6
+	// ONE reference was destroyed. It is the contract event
+	// `attachment.destroyed.v1` and carries `destroyVersion`.
+	//
+	// It says nothing about the physical object: another reference may still
+	// hold it, and the object may only be reclaimed once the last valid
+	// reference is gone (ADR 0014).
+	//
+	// It must never be read as an instruction to destroy a client controlled
+	// copy. That instruction is DESTROY_REQUESTED, and the message lifetime
+	// stays in the lifecycle module.
+	AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_REFERENCE_DESTROYED AttachmentLifecycleEventKind = 7
+	// A resend of ONE reference was requested. It is the contract event
+	// `attachment.resend_requested.v1` and carries `requestID`.
+	AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_RESEND_REQUESTED AttachmentLifecycleEventKind = 8
 )
 
 // Enum value maps for AttachmentLifecycleEventKind.
@@ -247,14 +292,20 @@ var (
 		3: "ATTACHMENT_LIFECYCLE_EVENT_KIND_DESTROY_REQUESTED",
 		4: "ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETED",
 		5: "ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED",
+		6: "ATTACHMENT_LIFECYCLE_EVENT_KIND_ACCESS_REVOKED",
+		7: "ATTACHMENT_LIFECYCLE_EVENT_KIND_REFERENCE_DESTROYED",
+		8: "ATTACHMENT_LIFECYCLE_EVENT_KIND_RESEND_REQUESTED",
 	}
 	AttachmentLifecycleEventKind_value = map[string]int32{
-		"ATTACHMENT_LIFECYCLE_EVENT_KIND_UNSPECIFIED":       0,
-		"ATTACHMENT_LIFECYCLE_EVENT_KIND_BOUND":             1,
-		"ATTACHMENT_LIFECYCLE_EVENT_KIND_STORAGE_EXPIRED":   2,
-		"ATTACHMENT_LIFECYCLE_EVENT_KIND_DESTROY_REQUESTED": 3,
-		"ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETED":           4,
-		"ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED":     5,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_UNSPECIFIED":         0,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_BOUND":               1,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_STORAGE_EXPIRED":     2,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_DESTROY_REQUESTED":   3,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETED":             4,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED":       5,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_ACCESS_REVOKED":      6,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_REFERENCE_DESTROYED": 7,
+		"ATTACHMENT_LIFECYCLE_EVENT_KIND_RESEND_REQUESTED":    8,
 	}
 )
 
@@ -1464,6 +1515,32 @@ func (x *GetE2EEAttachmentURLResp) GetCiphertextLength() int64 {
 // It carries no key, no file name and no media property. A device that receives
 // DESTROY_REQUESTED must destroy its controlled local copy and must not keep a
 // copy that a local retention policy would otherwise preserve.
+//
+// # Object level and reference level
+//
+// Fields 1 to 6 are OBJECT level and predate reference level events. Their
+// numbers and their meaning are frozen.
+//
+// Fields 7 to 13 are REFERENCE level. One physical object may be referenced by
+// several independent messages, and every reference carries its own access
+// permission, its own expiry and its own deletion state (ADR 0014).
+//
+// An object level fact must be expanded into one event per reference before it
+// leaves the server, and every expanded event must pass the visibility check
+// of that reference. A device must never receive an event about a reference it
+// may not see, and an object level fact must never be delivered as a single
+// event that names no reference while references exist.
+//
+// `objectID` stays in this message because it is the routing and log key of
+// the authoritative server record, and because a released build already wrote
+// it. It is not part of the client facing event payload and must not be copied
+// into the SDK envelope (AGENTS.md section 87).
+//
+// # Presence
+//
+// Every field from 7 to 13 is `optional` on purpose: a value that is unknown
+// or does not apply to this kind must be absent, and a zero or an empty string
+// must never stand for "unknown" (AGENTS.md section 84).
 type AttachmentLifecycleEvent struct {
 	state    protoimpl.MessageState       `protogen:"open.v1"`
 	ObjectID string                       `protobuf:"bytes,1,opt,name=objectID,proto3" json:"objectID"`
@@ -1476,8 +1553,84 @@ type AttachmentLifecycleEvent struct {
 	// The message the object was bound to, when it is known.
 	ConversationID string `protobuf:"bytes,5,opt,name=conversationID,proto3" json:"conversationID"`
 	Seq            int64  `protobuf:"varint,6,opt,name=seq,proto3" json:"seq"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Server generated, opaque, random identifier of ONE message reference to
+	// the object (ADR 0014).
+	//
+	// It is produced by the server from a cryptographically secure random
+	// source with at least 128 bits of randomness, and it must never be derived
+	// from a timestamp, a sequence number, a file name, a plaintext, a plaintext
+	// hash, a size, a MIME type or any other enumerable value.
+	//
+	// It is not a credential: holding it must never be enough to download the
+	// object, and a download must still pass the membership, authorship and
+	// message visibility checks.
+	//
+	// It is independent of `objectID` and of `attachmentID`: the three must
+	// never be derived from, reused in, or encoded into one another.
+	//
+	// Required for BOUND, STORAGE_EXPIRED and every reference level kind, and
+	// for DESTROY_REQUESTED, DELETED and DELETE_FAILED whenever the server
+	// expands them per reference. Absent only while the server still reports an
+	// object level fact that names no reference.
+	ReferenceID *string `protobuf:"bytes,7,opt,name=referenceID,proto3,oneof" json:"referenceID"`
+	// Identifier of the logical attachment the reference points at.
+	//
+	// Its producer and its format are NOT decided yet: ADR 0014 only fixed that
+	// `referenceID`, `attachmentID` and `objectID` are managed independently.
+	// Until a dedicated decision is recorded the server must leave this field
+	// absent and a client must tolerate its absence. It must never be derived
+	// from `objectID` or from `referenceID`, and it is not a credential.
+	AttachmentID *string `protobuf:"bytes,8,opt,name=attachmentID,proto3,oneof" json:"attachmentID"`
+	// Client generated identifier of the message that carries the reference.
+	//
+	// It exists so that a device can attach the event to the message it already
+	// holds. It is not a server authoritative field (ADR 0007) and must never be
+	// used for authorization, for the idempotency of an authoritative decision
+	// or for deduplicating a server side fact.
+	ClientMsgID *string `protobuf:"bytes,9,opt,name=clientMsgID,proto3,oneof" json:"clientMsgID"`
+	// Unix milliseconds, server time. The end of the SERVER STORAGE lifetime of
+	// the object this reference points at.
+	//
+	// It carries the same value as `AttachmentDescriptor.storageExpiresAt`, but
+	// the event contract types it as an unsigned 64 bit integer
+	// (AGENTS.md section 84), so it is a uint64 here. An implementation must
+	// convert explicitly and must reject a negative or out of range value
+	// instead of wrapping it. A platform binding must never pass it through a
+	// floating point value.
+	//
+	// Required for STORAGE_EXPIRED. For BOUND it is absent when the storage
+	// lifetime never ends.
+	StorageExpiresAt *uint64 `protobuf:"varint,10,opt,name=storageExpiresAt,proto3,oneof" json:"storageExpiresAt"`
+	// Monotonic version of the destruction of THIS reference.
+	//
+	// A device must apply a higher version and must never apply an older one
+	// over a newer one.
+	//
+	// Required for REFERENCE_DESTROYED, absent otherwise.
+	DestroyVersion *uint64 `protobuf:"varint,11,opt,name=destroyVersion,proto3,oneof" json:"destroyVersion"`
+	// Stable, machine readable code that says why access was revoked.
+	//
+	// It must never be free text, and it must never carry a file name, a MIME
+	// type, a plaintext hash, a media property, a key or any other secret, nor
+	// be derived from a property of the attachment.
+	//
+	// The protocol does not freeze the value set: the server owns it, and today
+	// it can only say `storage_expiry` or `destruction`
+	// (`e2eestore.AttachmentReclaimOrigin`). A client must treat an unknown or
+	// empty value as "reason not specified" and must not change its behaviour
+	// because of it.
+	//
+	// Required for ACCESS_REVOKED, absent otherwise.
+	Reason *string `protobuf:"bytes,12,opt,name=reason,proto3,oneof" json:"reason"`
+	// Identifier of one resend request.
+	//
+	// It lets a device correlate the request with the transfer it starts. It is
+	// not a credential and it grants nothing.
+	//
+	// Required for RESEND_REQUESTED, absent otherwise.
+	RequestID     *string `protobuf:"bytes,13,opt,name=requestID,proto3,oneof" json:"requestID"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AttachmentLifecycleEvent) Reset() {
@@ -1550,6 +1703,55 @@ func (x *AttachmentLifecycleEvent) GetSeq() int64 {
 		return x.Seq
 	}
 	return 0
+}
+
+func (x *AttachmentLifecycleEvent) GetReferenceID() string {
+	if x != nil && x.ReferenceID != nil {
+		return *x.ReferenceID
+	}
+	return ""
+}
+
+func (x *AttachmentLifecycleEvent) GetAttachmentID() string {
+	if x != nil && x.AttachmentID != nil {
+		return *x.AttachmentID
+	}
+	return ""
+}
+
+func (x *AttachmentLifecycleEvent) GetClientMsgID() string {
+	if x != nil && x.ClientMsgID != nil {
+		return *x.ClientMsgID
+	}
+	return ""
+}
+
+func (x *AttachmentLifecycleEvent) GetStorageExpiresAt() uint64 {
+	if x != nil && x.StorageExpiresAt != nil {
+		return *x.StorageExpiresAt
+	}
+	return 0
+}
+
+func (x *AttachmentLifecycleEvent) GetDestroyVersion() uint64 {
+	if x != nil && x.DestroyVersion != nil {
+		return *x.DestroyVersion
+	}
+	return 0
+}
+
+func (x *AttachmentLifecycleEvent) GetReason() string {
+	if x != nil && x.Reason != nil {
+		return *x.Reason
+	}
+	return ""
+}
+
+func (x *AttachmentLifecycleEvent) GetRequestID() string {
+	if x != nil && x.RequestID != nil {
+		return *x.RequestID
+	}
+	return ""
 }
 
 type ListAttachmentLifecycleEventsReq struct {
@@ -1773,7 +1975,7 @@ const file_attachment_attachment_proto_rawDesc = "" +
 	"\n" +
 	"expireTime\x18\x03 \x01(\x03R\n" +
 	"expireTime\x12*\n" +
-	"\x10ciphertextLength\x18\x04 \x01(\x03R\x10ciphertextLength\"\x81\x02\n" +
+	"\x10ciphertextLength\x18\x04 \x01(\x03R\x10ciphertextLength\"\x88\x05\n" +
 	"\x18AttachmentLifecycleEvent\x12\x1a\n" +
 	"\bobjectID\x18\x01 \x01(\tR\bobjectID\x12C\n" +
 	"\x04kind\x18\x02 \x01(\x0e2/.openim.attachment.AttachmentLifecycleEventKindR\x04kind\x12\x1e\n" +
@@ -1782,7 +1984,23 @@ const file_attachment_attachment_proto_rawDesc = "" +
 	"occurredAt\x12*\n" +
 	"\x10lifecycleVersion\x18\x04 \x01(\x03R\x10lifecycleVersion\x12&\n" +
 	"\x0econversationID\x18\x05 \x01(\tR\x0econversationID\x12\x10\n" +
-	"\x03seq\x18\x06 \x01(\x03R\x03seq\"~\n" +
+	"\x03seq\x18\x06 \x01(\x03R\x03seq\x12%\n" +
+	"\vreferenceID\x18\a \x01(\tH\x00R\vreferenceID\x88\x01\x01\x12'\n" +
+	"\fattachmentID\x18\b \x01(\tH\x01R\fattachmentID\x88\x01\x01\x12%\n" +
+	"\vclientMsgID\x18\t \x01(\tH\x02R\vclientMsgID\x88\x01\x01\x12/\n" +
+	"\x10storageExpiresAt\x18\n" +
+	" \x01(\x04H\x03R\x10storageExpiresAt\x88\x01\x01\x12+\n" +
+	"\x0edestroyVersion\x18\v \x01(\x04H\x04R\x0edestroyVersion\x88\x01\x01\x12\x1b\n" +
+	"\x06reason\x18\f \x01(\tH\x05R\x06reason\x88\x01\x01\x12!\n" +
+	"\trequestID\x18\r \x01(\tH\x06R\trequestID\x88\x01\x01B\x0e\n" +
+	"\f_referenceIDB\x0f\n" +
+	"\r_attachmentIDB\x0e\n" +
+	"\f_clientMsgIDB\x13\n" +
+	"\x11_storageExpiresAtB\x11\n" +
+	"\x0f_destroyVersionB\t\n" +
+	"\a_reasonB\f\n" +
+	"\n" +
+	"_requestID\"~\n" +
 	" ListAttachmentLifecycleEventsReq\x12\"\n" +
 	"\fsinceVersion\x18\x01 \x01(\x03R\fsinceVersion\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12 \n" +
@@ -1806,14 +2024,17 @@ const file_attachment_attachment_proto_rawDesc = "" +
 	"!ATTACHMENT_STORAGE_POLICY_DEFAULT\x10\x01\x12,\n" +
 	"(ATTACHMENT_STORAGE_POLICY_FOLLOW_MESSAGE\x10\x02\x12'\n" +
 	"#ATTACHMENT_STORAGE_POLICY_FIXED_TTL\x10\x03\x12'\n" +
-	"#ATTACHMENT_STORAGE_POLICY_PERMANENT\x10\x04*\xc6\x02\n" +
+	"#ATTACHMENT_STORAGE_POLICY_PERMANENT\x10\x04*\xe9\x03\n" +
 	"\x1cAttachmentLifecycleEventKind\x12/\n" +
 	"+ATTACHMENT_LIFECYCLE_EVENT_KIND_UNSPECIFIED\x10\x00\x12)\n" +
 	"%ATTACHMENT_LIFECYCLE_EVENT_KIND_BOUND\x10\x01\x123\n" +
 	"/ATTACHMENT_LIFECYCLE_EVENT_KIND_STORAGE_EXPIRED\x10\x02\x125\n" +
 	"1ATTACHMENT_LIFECYCLE_EVENT_KIND_DESTROY_REQUESTED\x10\x03\x12+\n" +
 	"'ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETED\x10\x04\x121\n" +
-	"-ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED\x10\x05*\xa7\x01\n" +
+	"-ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED\x10\x05\x122\n" +
+	".ATTACHMENT_LIFECYCLE_EVENT_KIND_ACCESS_REVOKED\x10\x06\x127\n" +
+	"3ATTACHMENT_LIFECYCLE_EVENT_KIND_REFERENCE_DESTROYED\x10\a\x124\n" +
+	"0ATTACHMENT_LIFECYCLE_EVENT_KIND_RESEND_REQUESTED\x10\b*\xa7\x01\n" +
 	"\x0eAttachmentRole\x12\x1f\n" +
 	"\x1bATTACHMENT_ROLE_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18ATTACHMENT_ROLE_ORIGINAL\x10\x01\x12\x1d\n" +
@@ -1907,6 +2128,7 @@ func file_attachment_attachment_proto_init() {
 	if File_attachment_attachment_proto != nil {
 		return
 	}
+	file_attachment_attachment_proto_msgTypes[14].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

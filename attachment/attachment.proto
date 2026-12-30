@@ -170,9 +170,29 @@ enum AttachmentStoragePolicy {
   ATTACHMENT_STORAGE_POLICY_PERMANENT = 4;
 }
 
-// What happened to one attachment object.
+// What happened to one attachment object, or to one message reference to it.
 //
-// Values from 6 upwards are unassigned on purpose.
+// Values 1 to 5 are OBJECT level. Their numbers and their meaning are frozen:
+// they must never be renumbered, removed or redefined (AGENTS.md section 109).
+//
+// Values 6 to 8 are REFERENCE level and carry the event contract of
+// AGENTS.md section 87 (ADR 0014). A reference level kind describes ONE
+// message reference to an object, never the physical object as a whole.
+//
+// The two levels must never be confused:
+//
+//   - DESTROY_REQUESTED (3) says that every client controlled copy of the
+//     OBJECT must be destroyed. It is not the contract event
+//     `attachment.destroyed.v1`, and receiving it does not mean that a
+//     reference was destroyed.
+//   - DELETED (4) says that the remote object is physically gone. It is not
+//     the contract event `attachment.destroyed.v1` either: that contract event
+//     is reference level and carries `destroyVersion`.
+//   - DELETE_FAILED (5) is an operational fact. It must never be delivered as
+//     a client facing event and must never be read as permission to keep
+//     downloading.
+//
+// Values from 9 upwards are unassigned on purpose.
 enum AttachmentLifecycleEventKind {
   ATTACHMENT_LIFECYCLE_EVENT_KIND_UNSPECIFIED = 0;
   // The object was bound to a message.
@@ -189,6 +209,34 @@ enum AttachmentLifecycleEventKind {
   // A deletion could not be completed. This is an operational event; it must
   // never be read as permission to keep downloading.
   ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED = 5;
+
+  // Access to ONE reference was revoked. It is the contract event
+  // `attachment.access_revoked.v1` and carries `reason`.
+  //
+  // It must never be reported in place of DESTROY_REQUESTED, and
+  // DESTROY_REQUESTED must never be reported in place of it. Whenever every
+  // client controlled copy has to be destroyed, DESTROY_REQUESTED must still
+  // be emitted: this kind must never weaken an all-device destruction.
+  //
+  // Revoking access to one reference says nothing about the other references
+  // of the same object, and nothing about whether the object still exists.
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_ACCESS_REVOKED = 6;
+
+  // ONE reference was destroyed. It is the contract event
+  // `attachment.destroyed.v1` and carries `destroyVersion`.
+  //
+  // It says nothing about the physical object: another reference may still
+  // hold it, and the object may only be reclaimed once the last valid
+  // reference is gone (ADR 0014).
+  //
+  // It must never be read as an instruction to destroy a client controlled
+  // copy. That instruction is DESTROY_REQUESTED, and the message lifetime
+  // stays in the lifecycle module.
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_REFERENCE_DESTROYED = 7;
+
+  // A resend of ONE reference was requested. It is the contract event
+  // `attachment.resend_requested.v1` and carries `requestID`.
+  ATTACHMENT_LIFECYCLE_EVENT_KIND_RESEND_REQUESTED = 8;
 }
 
 // Role of one object inside a logical attachment.
@@ -455,6 +503,32 @@ message GetE2EEAttachmentURLResp {
 // It carries no key, no file name and no media property. A device that receives
 // DESTROY_REQUESTED must destroy its controlled local copy and must not keep a
 // copy that a local retention policy would otherwise preserve.
+//
+// # Object level and reference level
+//
+// Fields 1 to 6 are OBJECT level and predate reference level events. Their
+// numbers and their meaning are frozen.
+//
+// Fields 7 to 13 are REFERENCE level. One physical object may be referenced by
+// several independent messages, and every reference carries its own access
+// permission, its own expiry and its own deletion state (ADR 0014).
+//
+// An object level fact must be expanded into one event per reference before it
+// leaves the server, and every expanded event must pass the visibility check
+// of that reference. A device must never receive an event about a reference it
+// may not see, and an object level fact must never be delivered as a single
+// event that names no reference while references exist.
+//
+// `objectID` stays in this message because it is the routing and log key of
+// the authoritative server record, and because a released build already wrote
+// it. It is not part of the client facing event payload and must not be copied
+// into the SDK envelope (AGENTS.md section 87).
+//
+// # Presence
+//
+// Every field from 7 to 13 is `optional` on purpose: a value that is unknown
+// or does not apply to this kind must be absent, and a zero or an empty string
+// must never stand for "unknown" (AGENTS.md section 84).
 message AttachmentLifecycleEvent {
   string objectID = 1;
   AttachmentLifecycleEventKind kind = 2;
@@ -466,6 +540,89 @@ message AttachmentLifecycleEvent {
   // The message the object was bound to, when it is known.
   string conversationID = 5;
   int64 seq = 6;
+
+  // Server generated, opaque, random identifier of ONE message reference to
+  // the object (ADR 0014).
+  //
+  // It is produced by the server from a cryptographically secure random
+  // source with at least 128 bits of randomness, and it must never be derived
+  // from a timestamp, a sequence number, a file name, a plaintext, a plaintext
+  // hash, a size, a MIME type or any other enumerable value.
+  //
+  // It is not a credential: holding it must never be enough to download the
+  // object, and a download must still pass the membership, authorship and
+  // message visibility checks.
+  //
+  // It is independent of `objectID` and of `attachmentID`: the three must
+  // never be derived from, reused in, or encoded into one another.
+  //
+  // Required for BOUND, STORAGE_EXPIRED and every reference level kind, and
+  // for DESTROY_REQUESTED, DELETED and DELETE_FAILED whenever the server
+  // expands them per reference. Absent only while the server still reports an
+  // object level fact that names no reference.
+  optional string referenceID = 7;
+
+  // Identifier of the logical attachment the reference points at.
+  //
+  // Its producer and its format are NOT decided yet: ADR 0014 only fixed that
+  // `referenceID`, `attachmentID` and `objectID` are managed independently.
+  // Until a dedicated decision is recorded the server must leave this field
+  // absent and a client must tolerate its absence. It must never be derived
+  // from `objectID` or from `referenceID`, and it is not a credential.
+  optional string attachmentID = 8;
+
+  // Client generated identifier of the message that carries the reference.
+  //
+  // It exists so that a device can attach the event to the message it already
+  // holds. It is not a server authoritative field (ADR 0007) and must never be
+  // used for authorization, for the idempotency of an authoritative decision
+  // or for deduplicating a server side fact.
+  optional string clientMsgID = 9;
+
+  // Unix milliseconds, server time. The end of the SERVER STORAGE lifetime of
+  // the object this reference points at.
+  //
+  // It carries the same value as `AttachmentDescriptor.storageExpiresAt`, but
+  // the event contract types it as an unsigned 64 bit integer
+  // (AGENTS.md section 84), so it is a uint64 here. An implementation must
+  // convert explicitly and must reject a negative or out of range value
+  // instead of wrapping it. A platform binding must never pass it through a
+  // floating point value.
+  //
+  // Required for STORAGE_EXPIRED. For BOUND it is absent when the storage
+  // lifetime never ends.
+  optional uint64 storageExpiresAt = 10;
+
+  // Monotonic version of the destruction of THIS reference.
+  //
+  // A device must apply a higher version and must never apply an older one
+  // over a newer one.
+  //
+  // Required for REFERENCE_DESTROYED, absent otherwise.
+  optional uint64 destroyVersion = 11;
+
+  // Stable, machine readable code that says why access was revoked.
+  //
+  // It must never be free text, and it must never carry a file name, a MIME
+  // type, a plaintext hash, a media property, a key or any other secret, nor
+  // be derived from a property of the attachment.
+  //
+  // The protocol does not freeze the value set: the server owns it, and today
+  // it can only say `storage_expiry` or `destruction`
+  // (`e2eestore.AttachmentReclaimOrigin`). A client must treat an unknown or
+  // empty value as "reason not specified" and must not change its behaviour
+  // because of it.
+  //
+  // Required for ACCESS_REVOKED, absent otherwise.
+  optional string reason = 12;
+
+  // Identifier of one resend request.
+  //
+  // It lets a device correlate the request with the transfer it starts. It is
+  // not a credential and it grants nothing.
+  //
+  // Required for RESEND_REQUESTED, absent otherwise.
+  optional string requestID = 13;
 }
 
 message ListAttachmentLifecycleEventsReq {

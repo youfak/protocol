@@ -2,6 +2,7 @@ package attachment
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -31,7 +32,7 @@ var allowedFields = map[string][]string{
 	"AbortE2EEUploadResp":               {},
 	"GetE2EEAttachmentURLReq":           {"objectID", "operationID"},
 	"GetE2EEAttachmentURLResp":          {"objectID", "url", "expireTime", "ciphertextLength"},
-	"AttachmentLifecycleEvent":          {"objectID", "kind", "occurredAt", "lifecycleVersion", "conversationID", "seq"},
+	"AttachmentLifecycleEvent":          {"objectID", "kind", "occurredAt", "lifecycleVersion", "conversationID", "seq", "referenceID", "attachmentID", "clientMsgID", "storageExpiresAt", "destroyVersion", "reason", "requestID"},
 	"ListAttachmentLifecycleEventsReq":  {"sinceVersion", "limit", "operationID"},
 	"ListAttachmentLifecycleEventsResp": {"events", "currentVersion", "hasMore", "needsFullSnapshot"},
 }
@@ -78,6 +79,23 @@ var stableFieldNumbers = map[string]map[string]int32{
 		"url":              2,
 		"expireTime":       3,
 		"ciphertextLength": 4,
+	},
+	// ADR 0014 requires the reference identifier to be pinned by the field
+	// number guard as well, not only by the field name guard.
+	"AttachmentLifecycleEvent": {
+		"objectID":         1,
+		"kind":             2,
+		"occurredAt":       3,
+		"lifecycleVersion": 4,
+		"conversationID":   5,
+		"seq":              6,
+		"referenceID":      7,
+		"attachmentID":     8,
+		"clientMsgID":      9,
+		"storageExpiresAt": 10,
+		"destroyVersion":   11,
+		"reason":           12,
+		"requestID":        13,
 	},
 }
 
@@ -326,6 +344,187 @@ func TestServiceExposesTheReviewedRPCs(t *testing.T) {
 	for _, name := range want {
 		if methods.ByName(protoreflect.Name(name)) == nil {
 			t.Errorf("the service lost the %q method", name)
+		}
+	}
+}
+
+// The object level kinds existed before reference level events were added.
+// Their numbers are frozen: renumbering one would silently change the meaning
+// of an event a released build already wrote (AGENTS.md section 109).
+func TestObjectLevelKindsKeepTheirNumbers(t *testing.T) {
+	want := map[AttachmentLifecycleEventKind]int32{
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_UNSPECIFIED:       0,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_BOUND:             1,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_STORAGE_EXPIRED:   2,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_DESTROY_REQUESTED: 3,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETED:           4,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED:     5,
+	}
+	for kind, number := range want {
+		if got := int32(kind); got != number {
+			t.Errorf("object level kind %v has number %d, want %d; an enum number must never be reassigned", kind, got, number)
+		}
+	}
+}
+
+// A reference level kind must never collide with an object level kind or with
+// another reference level kind: DESTROY_REQUESTED, DELETED and
+// REFERENCE_DESTROYED are three different facts.
+func TestReferenceLevelKindsDoNotCollide(t *testing.T) {
+	kinds := []AttachmentLifecycleEventKind{
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_BOUND,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_STORAGE_EXPIRED,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_DESTROY_REQUESTED,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETED,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_DELETE_FAILED,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_ACCESS_REVOKED,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_REFERENCE_DESTROYED,
+		AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_RESEND_REQUESTED,
+	}
+	seen := make(map[AttachmentLifecycleEventKind]bool, len(kinds))
+	for _, kind := range kinds {
+		if seen[kind] {
+			t.Fatalf("kind %d is duplicated", kind)
+		}
+		seen[kind] = true
+	}
+	if int32(AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_ACCESS_REVOKED) != 6 {
+		t.Error("ACCESS_REVOKED must stay on number 6")
+	}
+	if int32(AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_REFERENCE_DESTROYED) != 7 {
+		t.Error("REFERENCE_DESTROYED must stay on number 7")
+	}
+	if int32(AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_RESEND_REQUESTED) != 8 {
+		t.Error("RESEND_REQUESTED must stay on number 8")
+	}
+}
+
+// AGENTS.md section 84 forbids using 0 or an empty string for an unknown
+// value, so every reference level field must carry explicit presence.
+func TestReferenceFieldsHaveExplicitPresence(t *testing.T) {
+	fields := (&AttachmentLifecycleEvent{}).ProtoReflect().Descriptor().Fields()
+	for _, name := range []string{
+		"referenceID",
+		"attachmentID",
+		"clientMsgID",
+		"storageExpiresAt",
+		"destroyVersion",
+		"reason",
+		"requestID",
+	} {
+		field := fields.ByName(protoreflect.Name(name))
+		if field == nil {
+			t.Fatalf("AttachmentLifecycleEvent lost %q", name)
+		}
+		if !field.HasPresence() {
+			t.Errorf("%q must have explicit presence: a zero or an empty string must never stand for unknown", name)
+		}
+	}
+}
+
+func TestAbsentReferenceFieldIsNotZero(t *testing.T) {
+	var event AttachmentLifecycleEvent
+	field := event.ProtoReflect().Descriptor().Fields().ByName("destroyVersion")
+	if event.ProtoReflect().Has(field) {
+		t.Fatal("an unset optional field must be absent, not zero")
+	}
+	if event.DestroyVersion != nil {
+		t.Fatal("an unset optional field must not materialize as a zero value")
+	}
+
+	event.DestroyVersion = proto.Uint64(0)
+	if !event.ProtoReflect().Has(field) {
+		t.Fatal("an explicitly set zero must stay distinguishable from an absent value")
+	}
+}
+
+func TestLifecycleEventReferenceRoundTrip(t *testing.T) {
+	want := &AttachmentLifecycleEvent{
+		ObjectID:         "obj-1",
+		Kind:             AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_ACCESS_REVOKED,
+		OccurredAt:       1735000000000,
+		LifecycleVersion: 12,
+		ConversationID:   "conv-1",
+		Seq:              7,
+		ReferenceID:      proto.String("ref-9f3c2a7d51b84e60a1c2d3e4f5061728"),
+		AttachmentID:     proto.String("att-1"),
+		ClientMsgID:      proto.String("cm-1"),
+		StorageExpiresAt: proto.Uint64(1735000600000),
+		DestroyVersion:   proto.Uint64(3),
+		Reason:           proto.String("storage_expiry"),
+		RequestID:        proto.String("req-1"),
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got AttachmentLifecycleEvent
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the event:\nwant %v\n got %v", want, &got)
+	}
+}
+
+// An older build must still parse an event a newer build wrote, and must keep
+// the reference level fields it does not understand instead of dropping them.
+func TestLifecycleEventPreservesUnknownReferenceFields(t *testing.T) {
+	raw, err := proto.Marshal(&AttachmentLifecycleEvent{
+		ObjectID:    "obj-1",
+		Kind:        AttachmentLifecycleEventKind_ATTACHMENT_LIFECYCLE_EVENT_KIND_REFERENCE_DESTROYED,
+		ReferenceID: proto.String("ref-1"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("added by a newer client")
+	out := protowire.AppendVarint(nil, 999<<3|2)
+	out = protowire.AppendVarint(out, uint64(len(payload)))
+	out = append(out, payload...)
+	raw = append(raw, out...)
+
+	var got AttachmentLifecycleEvent
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ReferenceID == nil || *got.ReferenceID != "ref-1" {
+		t.Fatalf("known field lost: %v", got.ReferenceID)
+	}
+	if !bytes.Contains(got.ProtoReflect().GetUnknown(), payload) {
+		t.Fatal("unknown field was dropped; an older build must preserve it")
+	}
+}
+
+// The event must stay free of everything AGENTS.md section 16 keeps inside the
+// encrypted body, now that reference level fields were added.
+func TestLifecycleEventCarriesNoAttachmentSecret(t *testing.T) {
+	forbidden := []string{
+		"key", "secret", "filename", "mime", "hash", "plaintext",
+		"content", "body", "text", "url",
+	}
+	fields := (&AttachmentLifecycleEvent{}).ProtoReflect().Descriptor().Fields()
+	for i := 0; i < fields.Len(); i++ {
+		name := strings.ToLower(string(fields.Get(i).Name()))
+		for _, bad := range forbidden {
+			if strings.Contains(name, bad) {
+				t.Errorf("field %q looks like %q; an attachment key, an original file name, an original MIME type, a plaintext hash and every media property must stay inside the encrypted body", name, bad)
+			}
+		}
+	}
+}
+
+// The event contract types storageExpiresAt and destroyVersion as unsigned 64
+// bit integers (AGENTS.md section 84), so the protocol must not narrow them.
+func TestReferenceVersionsAreUnsigned(t *testing.T) {
+	fields := (&AttachmentLifecycleEvent{}).ProtoReflect().Descriptor().Fields()
+	for _, name := range []string{"storageExpiresAt", "destroyVersion"} {
+		field := fields.ByName(protoreflect.Name(name))
+		if field == nil {
+			t.Fatalf("AttachmentLifecycleEvent lost %q", name)
+		}
+		if field.Kind() != protoreflect.Uint64Kind {
+			t.Errorf("%q is %v, want uint64: the event contract types it as an unsigned 64 bit integer", name, field.Kind())
 		}
 	}
 }
