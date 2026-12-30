@@ -49,6 +49,37 @@ enum DevicePlatform {
   DEVICE_PLATFORM_OTHER = 99;
 }
 
+// Trust level of a device (section 35).
+enum DeviceTrustLevel {
+  DEVICE_TRUST_LEVEL_UNSPECIFIED = 0;
+  // Ordinary authorized device.
+  DEVICE_TRUST_LEVEL_FULL = 1;
+  // Temporary guest session: it never restores history, never authorizes
+  // another device, and its local data is cleared when the session ends.
+  DEVICE_TRUST_LEVEL_TEMPORARY_GUEST = 2;
+}
+
+// How a pending device was authorized (section 35).
+enum DeviceAuthorizationMethod {
+  DEVICE_AUTHORIZATION_METHOD_UNSPECIFIED = 0;
+  DEVICE_AUTHORIZATION_METHOD_TRUSTED_DEVICE = 1;
+  DEVICE_AUTHORIZATION_METHOD_RECOVERY_KEY = 2;
+  DEVICE_AUTHORIZATION_METHOD_ENCRYPTED_BACKUP = 3;
+}
+
+// Machine-readable result of an authorization attempt.
+//
+// A rejection, a timeout and a repeated scan must all be distinguishable from
+// an approval, and none of them may authorize a device.
+enum DeviceAuthorizationOutcome {
+  DEVICE_AUTHORIZATION_OUTCOME_UNSPECIFIED = 0;
+  DEVICE_AUTHORIZATION_OUTCOME_APPROVED = 1;
+  DEVICE_AUTHORIZATION_OUTCOME_REJECTED = 2;
+  DEVICE_AUTHORIZATION_OUTCOME_EXPIRED = 3;
+  DEVICE_AUTHORIZATION_OUTCOME_ALREADY_USED = 4;
+  DEVICE_AUTHORIZATION_OUTCOME_NOT_AUTHORIZED_TO_APPROVE = 5;
+}
+
 // Identity of one authorized device.
 message DeviceIdentity {
   string deviceID = 1;
@@ -60,6 +91,13 @@ message DeviceIdentity {
   // Unix milliseconds, server time.
   int64 registeredAt = 6;
   DeviceTrustState trustState = 7;
+  // Trust level (section 35). A temporary guest session never restores history
+  // and never authorizes another device.
+  DeviceTrustLevel trustLevel = 8;
+  // Unix milliseconds, server time. Activity only; it never changes trust.
+  int64 lastActiveAt = 9;
+  // Unix milliseconds, server time. 0 when idle expiry is not configured.
+  int64 idleExpiresAt = 10;
 }
 
 // What the directory publishes for one device.
@@ -119,6 +157,12 @@ message DeviceAuthChallenge {
   int64 issuedAt = 7;
   int64 expiresAt = 8;
   bytes nonce = 9;
+  // Binds the challenge to the scan session that started it, so a challenge
+  // cannot be replayed into another session (section 35).
+  string sessionID = 10;
+  // Shown to the authorizing user as an alerting hint only. It is retained
+  // minimally and must never be treated as a precise location.
+  string approximateRegion = 11;
 }
 
 message DeviceAuthorizationReq {
@@ -127,6 +171,9 @@ message DeviceAuthorizationReq {
   // Signature by the authorizing device over the challenge.
   bytes authorizationSignature = 3;
   int64 authorizedAt = 4;
+  // Which path authorized the device. A recovery path must not be recorded as
+  // a trusted-device approval.
+  DeviceAuthorizationMethod method = 5;
 }
 
 message DeviceAuthorizationResp {
@@ -135,6 +182,12 @@ message DeviceAuthorizationResp {
   DeviceIdentity device = 2;
   string reason = 3;
   int64 trustVersion = 4;
+  // Machine-readable result. An empty response must never be read as approval.
+  DeviceAuthorizationOutcome outcome = 5;
+  // False for a temporary guest session, which never restores history.
+  bool grantsHistoryAccess = 6;
+  // False for a temporary guest session, which never approves another device.
+  bool canAuthorizeOtherDevices = 7;
 }
 
 message DeviceRevocationNotice {
@@ -145,6 +198,64 @@ message DeviceRevocationNotice {
   int64 trustVersion = 5;
   // Sign out every other device of the account, for a lost-device emergency.
   bool revokeAllOtherDevices = 6;
+  // False for an ordinary sign-out, which must not be presented as a loss of
+  // trust and must not trigger key rotation.
+  bool revokesTrust = 7;
+}
+
+// Per-account device policy (section 35).
+message DeviceAccountPolicy {
+  // 0 means no limit is configured.
+  int32 maxDevices = 1;
+  // Idle time after which a credential expires. 0 disables idle expiry.
+  int64 idleExpiryMs = 2;
+  bool temporaryGuestAllowed = 3;
+  // Monotonic. A stale policy must never be applied over a newer one.
+  int64 policyVersion = 4;
+}
+
+// One sign-in of a device, kept for the device centre.
+message DeviceLoginRecord {
+  string deviceID = 1;
+  // Unix milliseconds, server time.
+  int64 loggedInAt = 2;
+  // Alerting hint only, retained minimally.
+  string approximateRegion = 3;
+  DevicePlatform platform = 4;
+  bool anomaly = 5;
+  string anomalyReason = 6;
+}
+
+message RenameDeviceReq {
+  string deviceID = 1;
+  string deviceName = 2;
+  string operationID = 3;
+}
+
+message RenameDeviceResp {
+  DeviceIdentity device = 1;
+}
+
+message ListDeviceLoginRecordsReq {
+  string deviceID = 1;
+  // Only records at or after this timestamp are returned. 0 means from the
+  // beginning.
+  int64 since = 2;
+  int32 limit = 3;
+}
+
+message ListDeviceLoginRecordsResp {
+  repeated DeviceLoginRecord records = 1;
+  bool hasMore = 2;
+}
+
+message GetDevicePolicyReq {
+  string userID = 1;
+}
+
+message GetDevicePolicyResp {
+  DeviceAccountPolicy policy = 1;
+  int32 currentDevices = 2;
 }
 
 // ---- RPC ----
@@ -169,6 +280,11 @@ message RegisterDeviceReq {
 message RegisterDeviceResp {
   DeviceIdentity device = 1;
   DeviceAuthChallenge challenge = 2;
+  DeviceAccountPolicy policy = 3;
+  // True when the account device limit is reached. The server must surface
+  // this and let the user choose which device to remove; it must never
+  // silently evict a trusted device to make room (section 35).
+  bool deviceLimitReached = 4;
 }
 
 message AuthorizeDeviceReq {
@@ -276,4 +392,8 @@ service DeviceService {
   rpc UploadKeyPackages(UploadKeyPackagesReq) returns (UploadKeyPackagesResp);
   // Consumes one key package atomically.
   rpc FetchKeyPackage(FetchKeyPackageReq) returns (FetchKeyPackageResp);
+  // Renames a device the caller owns. It never changes trust.
+  rpc RenameDevice(RenameDeviceReq) returns (RenameDeviceResp);
+  rpc ListDeviceLoginRecords(ListDeviceLoginRecordsReq) returns (ListDeviceLoginRecordsResp);
+  rpc GetDevicePolicy(GetDevicePolicyReq) returns (GetDevicePolicyResp);
 }

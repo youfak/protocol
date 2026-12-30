@@ -19,15 +19,18 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	DeviceService_RegisterDevice_FullMethodName        = "/openim.device.DeviceService/RegisterDevice"
-	DeviceService_AuthorizeDevice_FullMethodName       = "/openim.device.DeviceService/AuthorizeDevice"
-	DeviceService_RevokeDevice_FullMethodName          = "/openim.device.DeviceService/RevokeDevice"
-	DeviceService_GetDevice_FullMethodName             = "/openim.device.DeviceService/GetDevice"
-	DeviceService_ListDevices_FullMethodName           = "/openim.device.DeviceService/ListDevices"
-	DeviceService_PublishDirectoryEntry_FullMethodName = "/openim.device.DeviceService/PublishDirectoryEntry"
-	DeviceService_GetDirectoryEntries_FullMethodName   = "/openim.device.DeviceService/GetDirectoryEntries"
-	DeviceService_UploadKeyPackages_FullMethodName     = "/openim.device.DeviceService/UploadKeyPackages"
-	DeviceService_FetchKeyPackage_FullMethodName       = "/openim.device.DeviceService/FetchKeyPackage"
+	DeviceService_RegisterDevice_FullMethodName         = "/openim.device.DeviceService/RegisterDevice"
+	DeviceService_AuthorizeDevice_FullMethodName        = "/openim.device.DeviceService/AuthorizeDevice"
+	DeviceService_RevokeDevice_FullMethodName           = "/openim.device.DeviceService/RevokeDevice"
+	DeviceService_GetDevice_FullMethodName              = "/openim.device.DeviceService/GetDevice"
+	DeviceService_ListDevices_FullMethodName            = "/openim.device.DeviceService/ListDevices"
+	DeviceService_PublishDirectoryEntry_FullMethodName  = "/openim.device.DeviceService/PublishDirectoryEntry"
+	DeviceService_GetDirectoryEntries_FullMethodName    = "/openim.device.DeviceService/GetDirectoryEntries"
+	DeviceService_UploadKeyPackages_FullMethodName      = "/openim.device.DeviceService/UploadKeyPackages"
+	DeviceService_FetchKeyPackage_FullMethodName        = "/openim.device.DeviceService/FetchKeyPackage"
+	DeviceService_RenameDevice_FullMethodName           = "/openim.device.DeviceService/RenameDevice"
+	DeviceService_ListDeviceLoginRecords_FullMethodName = "/openim.device.DeviceService/ListDeviceLoginRecords"
+	DeviceService_GetDevicePolicy_FullMethodName        = "/openim.device.DeviceService/GetDevicePolicy"
 )
 
 // DeviceServiceClient is the client API for DeviceService service.
@@ -49,6 +52,10 @@ type DeviceServiceClient interface {
 	UploadKeyPackages(ctx context.Context, in *UploadKeyPackagesReq, opts ...grpc.CallOption) (*UploadKeyPackagesResp, error)
 	// Consumes one key package atomically.
 	FetchKeyPackage(ctx context.Context, in *FetchKeyPackageReq, opts ...grpc.CallOption) (*FetchKeyPackageResp, error)
+	// Renames a device the caller owns. It never changes trust.
+	RenameDevice(ctx context.Context, in *RenameDeviceReq, opts ...grpc.CallOption) (*RenameDeviceResp, error)
+	ListDeviceLoginRecords(ctx context.Context, in *ListDeviceLoginRecordsReq, opts ...grpc.CallOption) (*ListDeviceLoginRecordsResp, error)
+	GetDevicePolicy(ctx context.Context, in *GetDevicePolicyReq, opts ...grpc.CallOption) (*GetDevicePolicyResp, error)
 }
 
 type deviceServiceClient struct {
@@ -149,6 +156,36 @@ func (c *deviceServiceClient) FetchKeyPackage(ctx context.Context, in *FetchKeyP
 	return out, nil
 }
 
+func (c *deviceServiceClient) RenameDevice(ctx context.Context, in *RenameDeviceReq, opts ...grpc.CallOption) (*RenameDeviceResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RenameDeviceResp)
+	err := c.cc.Invoke(ctx, DeviceService_RenameDevice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *deviceServiceClient) ListDeviceLoginRecords(ctx context.Context, in *ListDeviceLoginRecordsReq, opts ...grpc.CallOption) (*ListDeviceLoginRecordsResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDeviceLoginRecordsResp)
+	err := c.cc.Invoke(ctx, DeviceService_ListDeviceLoginRecords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *deviceServiceClient) GetDevicePolicy(ctx context.Context, in *GetDevicePolicyReq, opts ...grpc.CallOption) (*GetDevicePolicyResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDevicePolicyResp)
+	err := c.cc.Invoke(ctx, DeviceService_GetDevicePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DeviceServiceServer is the server API for DeviceService service.
 // All implementations must embed UnimplementedDeviceServiceServer
 // for forward compatibility.
@@ -168,6 +205,10 @@ type DeviceServiceServer interface {
 	UploadKeyPackages(context.Context, *UploadKeyPackagesReq) (*UploadKeyPackagesResp, error)
 	// Consumes one key package atomically.
 	FetchKeyPackage(context.Context, *FetchKeyPackageReq) (*FetchKeyPackageResp, error)
+	// Renames a device the caller owns. It never changes trust.
+	RenameDevice(context.Context, *RenameDeviceReq) (*RenameDeviceResp, error)
+	ListDeviceLoginRecords(context.Context, *ListDeviceLoginRecordsReq) (*ListDeviceLoginRecordsResp, error)
+	GetDevicePolicy(context.Context, *GetDevicePolicyReq) (*GetDevicePolicyResp, error)
 	mustEmbedUnimplementedDeviceServiceServer()
 }
 
@@ -204,6 +245,15 @@ func (UnimplementedDeviceServiceServer) UploadKeyPackages(context.Context, *Uplo
 }
 func (UnimplementedDeviceServiceServer) FetchKeyPackage(context.Context, *FetchKeyPackageReq) (*FetchKeyPackageResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method FetchKeyPackage not implemented")
+}
+func (UnimplementedDeviceServiceServer) RenameDevice(context.Context, *RenameDeviceReq) (*RenameDeviceResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method RenameDevice not implemented")
+}
+func (UnimplementedDeviceServiceServer) ListDeviceLoginRecords(context.Context, *ListDeviceLoginRecordsReq) (*ListDeviceLoginRecordsResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDeviceLoginRecords not implemented")
+}
+func (UnimplementedDeviceServiceServer) GetDevicePolicy(context.Context, *GetDevicePolicyReq) (*GetDevicePolicyResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDevicePolicy not implemented")
 }
 func (UnimplementedDeviceServiceServer) mustEmbedUnimplementedDeviceServiceServer() {}
 func (UnimplementedDeviceServiceServer) testEmbeddedByValue()                       {}
@@ -388,6 +438,60 @@ func _DeviceService_FetchKeyPackage_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DeviceService_RenameDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenameDeviceReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DeviceServiceServer).RenameDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DeviceService_RenameDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DeviceServiceServer).RenameDevice(ctx, req.(*RenameDeviceReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _DeviceService_ListDeviceLoginRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDeviceLoginRecordsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DeviceServiceServer).ListDeviceLoginRecords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DeviceService_ListDeviceLoginRecords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DeviceServiceServer).ListDeviceLoginRecords(ctx, req.(*ListDeviceLoginRecordsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _DeviceService_GetDevicePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDevicePolicyReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DeviceServiceServer).GetDevicePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DeviceService_GetDevicePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DeviceServiceServer).GetDevicePolicy(ctx, req.(*GetDevicePolicyReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // DeviceService_ServiceDesc is the grpc.ServiceDesc for DeviceService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -430,6 +534,18 @@ var DeviceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "FetchKeyPackage",
 			Handler:    _DeviceService_FetchKeyPackage_Handler,
+		},
+		{
+			MethodName: "RenameDevice",
+			Handler:    _DeviceService_RenameDevice_Handler,
+		},
+		{
+			MethodName: "ListDeviceLoginRecords",
+			Handler:    _DeviceService_ListDeviceLoginRecords_Handler,
+		},
+		{
+			MethodName: "GetDevicePolicy",
+			Handler:    _DeviceService_GetDevicePolicy_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
