@@ -51,10 +51,10 @@ for name in "${PROTO_NAMES[@]}"; do
   fi
 done
 
-# Remove ",omitempty" from struct tags, but only when it is the last option of
-# the tag. This must stay identical to removeOmitemptyTagsIn in magefile.go.
+# Remove ",omitempty" from every struct tag. This must stay identical to
+# removeOmitemptyTagsIn in magefile.go and to gen.cmd.
 if [ "$(uname -s)" == "Darwin" ]; then
-    find . -type f -name '*.pb.go' -exec sed -i '' 's/,omitempty"`/\"`/g' {} +
+    find . -type f -name '*.pb.go' -exec sed -i '' 's/,omitempty//g' {} +
 else
-    find . -type f -name '*.pb.go' -exec sed -i 's/,omitempty"`/\"`/g' {} +
+    find . -type f -name '*.pb.go' -exec sed -i 's/,omitempty//g' {} +
 fi

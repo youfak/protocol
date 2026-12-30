@@ -735,21 +735,20 @@ func removeOmitemptyTags() error {
 	return removeOmitemptyTagsIn(".")
 }
 
-// removeOmitemptyTagsIn strips ",omitempty" from generated struct tags, but
-// only when it is the last option of the tag: ",omitempty"` immediately
-// followed by the closing backtick. gen.sh has always used exactly that rule,
-// and it is the rule the committed files follow.
+// removeOmitemptyTagsIn strips every ",omitempty" from generated struct tags.
 //
-// The previous regexp `,\s*omitempty` also stripped ",omitempty" from the
-// middle of a tag, which changed the JSON encoding of map fields: a map field
-// carries `json:"x,omitempty" protobuf_key:... protobuf_val:...`, so removing
-// the middle ",omitempty" made an empty map serialize as {} instead of being
-// omitted. That silently altered auth, group, msg, sdkws, third and user (25
-// occurrences in total) every time `mage go` was run.
+// This matches gen.cmd, which replaces ",omitempty" with the empty string
+// everywhere, and it is the rule the artifacts on the upstream main line
+// follow. The earlier trailing-only rule kept ",omitempty" on map fields, so
+// this repository differed from the upstream main line in 25 map fields across
+// auth, group, msg, sdkws, third and user.
+//
+// Stripping it everywhere means a nil map serializes as null and an empty map
+// as {} instead of both being omitted.
 func removeOmitemptyTagsIn(root string) error {
 	// protoGoDir := filepath.Join(protoDir, GO) // "./proto/go"
 
-	re := regexp.MustCompile(",omitempty\"`")
+	re := regexp.MustCompile(",omitempty")
 
 	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -763,7 +762,7 @@ func removeOmitemptyTagsIn(root string) error {
 				return err
 			}
 
-			output := re.ReplaceAllString(string(input), "\"`")
+			output := re.ReplaceAllString(string(input), "")
 
 			// check replace is happened
 			if string(input) != output {
