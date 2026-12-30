@@ -1573,13 +1573,21 @@ type AttachmentLifecycleEvent struct {
 	// expands them per reference. Absent only while the server still reports an
 	// object level fact that names no reference.
 	ReferenceID *string `protobuf:"bytes,7,opt,name=referenceID,proto3,oneof" json:"referenceID"`
-	// Identifier of the logical attachment the reference points at.
+	// Identifier of the logical attachment the reference points at: the original
+	// object together with the derived objects that belong to it.
 	//
-	// Its producer and its format are NOT decided yet: ADR 0014 only fixed that
-	// `referenceID`, `attachmentID` and `objectID` are managed independently.
-	// Until a dedicated decision is recorded the server must leave this field
-	// absent and a client must tolerate its absence. It must never be derived
-	// from `objectID` or from `referenceID`, and it is not a credential.
+	// It is produced by the SERVER from a cryptographically secure random source
+	// with at least 128 bits of randomness (ADR 0015), and it must never be
+	// derived from a timestamp, a sequence number, a file name, a plaintext, a
+	// plaintext hash, a size, a MIME type or any other enumerable value.
+	//
+	// It is independent of `objectID` and of `referenceID`: the three must never
+	// be derived from, reused in, or encoded into one another. It is not a
+	// credential, and holding it must never be enough to download anything.
+	//
+	// It is absent while the server cannot yet tell which objects belong to one
+	// logical attachment: a derived object has no upload path of its own yet, so
+	// today one attachmentID covers exactly one object.
 	AttachmentID *string `protobuf:"bytes,8,opt,name=attachmentID,proto3,oneof" json:"attachmentID"`
 	// Client generated identifier of the message that carries the reference.
 	//
