@@ -9,7 +9,7 @@
 # "versions:" header.
 
 PROTOC="${PROTOC:-protoc}"
-EXPECTED_PROTOC_VERSION="33.0"
+EXPECTED_PROTOC_VERSION="33.2"
 
 if ! command -v "$PROTOC" >/dev/null 2>&1; then
     echo "protoc not found; set PROTOC to the pinned binary" >&2
