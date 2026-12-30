@@ -137,6 +137,16 @@ message DeleteMsgsReq {
   repeated int64 seqs = 2;
   string userID = 3;
   DeleteSyncOpt deleteSyncOpt = 4;
+  // Idempotency key of this deletion request (task T5.4, ADR 0007).
+  //
+  // A server that records deletion evidence must reject a key that is
+  // replayed with different parameters instead of applying the request twice,
+  // and must return the original result when the same key is replayed with
+  // identical parameters. A client that does not send it must be refused by a
+  // server that requires it, never silently treated as a fresh request.
+  //
+  // Additive field: field numbers 1 to 4 and their wire types are unchanged.
+  string operationID = 5;
 }
 
 message DeleteMsgsResp {}

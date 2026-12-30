@@ -1477,8 +1477,18 @@ type DeleteMsgsReq struct {
 	Seqs           []int64                `protobuf:"varint,2,rep,packed,name=seqs,proto3" json:"seqs"`
 	UserID         string                 `protobuf:"bytes,3,opt,name=userID,proto3" json:"userID"`
 	DeleteSyncOpt  *DeleteSyncOpt         `protobuf:"bytes,4,opt,name=deleteSyncOpt,proto3" json:"deleteSyncOpt"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Idempotency key of this deletion request (task T5.4, ADR 0007).
+	//
+	// A server that records deletion evidence must reject a key that is
+	// replayed with different parameters instead of applying the request twice,
+	// and must return the original result when the same key is replayed with
+	// identical parameters. A client that does not send it must be refused by a
+	// server that requires it, never silently treated as a fresh request.
+	//
+	// Additive field: field numbers 1 to 4 and their wire types are unchanged.
+	OperationID   string `protobuf:"bytes,5,opt,name=operationID,proto3" json:"operationID"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteMsgsReq) Reset() {
@@ -1537,6 +1547,13 @@ func (x *DeleteMsgsReq) GetDeleteSyncOpt() *DeleteSyncOpt {
 		return x.DeleteSyncOpt
 	}
 	return nil
+}
+
+func (x *DeleteMsgsReq) GetOperationID() string {
+	if x != nil {
+		return x.OperationID
+	}
+	return ""
 }
 
 type DeleteMsgsResp struct {
@@ -4780,12 +4797,13 @@ const file_msg_msg_proto_rawDesc = "" +
 	"\x12UserClearAllMsgReq\x12\x16\n" +
 	"\x06userID\x18\x01 \x01(\tR\x06userID\x12?\n" +
 	"\rdeleteSyncOpt\x18\x03 \x01(\v2\x19.openim.msg.DeleteSyncOptR\rdeleteSyncOpt\"\x15\n" +
-	"\x13UserClearAllMsgResp\"\xa4\x01\n" +
+	"\x13UserClearAllMsgResp\"\xc6\x01\n" +
 	"\rDeleteMsgsReq\x12&\n" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12\x12\n" +
 	"\x04seqs\x18\x02 \x03(\x03R\x04seqs\x12\x16\n" +
 	"\x06userID\x18\x03 \x01(\tR\x06userID\x12?\n" +
-	"\rdeleteSyncOpt\x18\x04 \x01(\v2\x19.openim.msg.DeleteSyncOptR\rdeleteSyncOpt\"\x10\n" +
+	"\rdeleteSyncOpt\x18\x04 \x01(\v2\x19.openim.msg.DeleteSyncOptR\rdeleteSyncOpt\x12 \n" +
+	"\voperationID\x18\x05 \x01(\tR\voperationID\"\x10\n" +
 	"\x0eDeleteMsgsResp\"^\n" +
 	"\x14DeleteMsgPhysicalReq\x12(\n" +
 	"\x0fconversationIDs\x18\x01 \x03(\tR\x0fconversationIDs\x12\x1c\n" +
