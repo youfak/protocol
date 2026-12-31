@@ -2,6 +2,7 @@ syntax = "proto3";
 package openim.sdkws;
 
 import "attachment/attachment.proto";
+import "e2ee/e2ee.proto";
 import "wrapperspb/wrapperspb.proto";
 
 option go_package = "github.com/openimsdk/protocol/sdkws";
@@ -248,6 +249,32 @@ message MsgData {
   // and wire types. Field 13 remains the pre-existing upstream gap and is
   // still not claimed.
   string externalReferenceID = 26;
+  // The end-to-end encrypted envelope this message carries, when the
+  // conversation is an E2EE conversation.
+  //
+  // The server never decrypts this field and never rewrites it. It may only
+  // decode it for structural validation (known envelope version and protocol,
+  // required fields present) and enforce a size bound. Carrying a well-formed
+  // envelope never proves the message is authentic: only the recipient's
+  // crypto layer can verify it, so this field is not a server-verifiable
+  // truth and must never be treated as one.
+  //
+  // Whether a message must be E2EE is decided by the server's trusted
+  // conversation security policy, never by whether the client chose to fill
+  // this field. When the policy requires E2EE and this field is absent, the
+  // server must reject the message; a client must never be able to leave it
+  // empty to opt out of E2EE.
+  //
+  // Protobuf is a transport format, not an authentication format: this
+  // message's serialization, and therefore this field, must never be used as
+  // a signature input, as AAD, or as any cross-language canonical
+  // authentication input (AGENTS.md section 7.2). The authenticated AAD is
+  // produced by the crypto layer and carried in `EncryptedEnvelope.aad`.
+  //
+  // Additive field: field numbers 1-12 and 14-26 keep their numbers, types
+  // and wire types. Field 13 remains the pre-existing upstream gap and is
+  // still not claimed.
+  openim.e2ee.EncryptedEnvelope e2eeEnvelope = 27;
 }
 message PushMessages {
   map<string, PullMsgs> msgs = 1;

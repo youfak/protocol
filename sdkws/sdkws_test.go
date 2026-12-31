@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/openimsdk/protocol/attachment"
+	"github.com/openimsdk/protocol/e2ee"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -115,5 +116,51 @@ func TestMsgDataExternalReferenceIDFieldNumberIsStable(t *testing.T) {
 	}
 	if field.IsList() || field.IsMap() || field.Cardinality() != protoreflect.Optional {
 		t.Fatal("externalReferenceID must stay a singular scalar field")
+	}
+}
+
+func TestMsgDataE2EEEnvelopeFieldNumberIsStable(t *testing.T) {
+	field := (&MsgData{}).ProtoReflect().Descriptor().Fields().ByName(protoreflect.Name("e2eeEnvelope"))
+	if field == nil {
+		t.Fatal("MsgData lost the e2eeEnvelope field")
+	}
+	if got := int32(field.Number()); got != 27 {
+		t.Fatalf("e2eeEnvelope has field number %d, want 27; a field number must never be reassigned", got)
+	}
+	if got := field.Kind(); got != protoreflect.MessageKind {
+		t.Fatalf("e2eeEnvelope has kind %s, want message", got)
+	}
+	if field.Message() == nil || field.Message().FullName() != protoreflect.FullName("openim.e2ee.EncryptedEnvelope") {
+		t.Fatalf("e2eeEnvelope must carry openim.e2ee.EncryptedEnvelope, got %v", field.Message())
+	}
+	if field.IsList() || field.IsMap() || field.Cardinality() != protoreflect.Optional {
+		t.Fatal("e2eeEnvelope must stay a singular message field")
+	}
+}
+
+func TestMsgDataE2EEEnvelopeRoundTrip(t *testing.T) {
+	want := &MsgData{
+		SendID:      "user-1",
+		RecvID:      "user-2",
+		ClientMsgID: "client-1",
+		E2EeEnvelope: &e2ee.EncryptedEnvelope{
+			EnvelopeVersion: 1,
+			Protocol:        e2ee.ProtocolKind_PROTOCOL_KIND_SIGNAL,
+			CipherSuite:     "signal-v4",
+			ConversationID:  "si_1_2",
+			SenderCounter:   1,
+			SentAt:          1710774468519,
+		},
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got MsgData
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the message:\nwant %v\n got %v", want, &got)
 	}
 }

@@ -129,3 +129,43 @@ func TestCarriersHaveNoTopLevelExternalReferenceID(t *testing.T) {
 		}
 	}
 }
+
+// e2eeEnvelope also travels inside the embedded sdkws.MsgData; the carriers
+// must not grow a second, top-level copy of it.
+
+func TestEmbeddedMsgDataCarriesE2EEEnvelope(t *testing.T) {
+	f := fieldByName(t, &sdkws.MsgData{}, "e2eeEnvelope")
+	if f == nil {
+		t.Fatal("sdkws.MsgData lost the e2eeEnvelope field")
+	}
+	if got := int32(f.Number()); got != 27 {
+		t.Fatalf("sdkws.MsgData.e2eeEnvelope has field number %d, want 27", got)
+	}
+	if got := f.Kind(); got != protoreflect.MessageKind {
+		t.Fatalf("sdkws.MsgData.e2eeEnvelope has kind %s, want message", got)
+	}
+	if f.Message() == nil || f.Message().FullName() != protoreflect.FullName("openim.e2ee.EncryptedEnvelope") {
+		t.Fatalf("sdkws.MsgData.e2eeEnvelope must carry openim.e2ee.EncryptedEnvelope, got %v", f.Message())
+	}
+}
+
+func TestCarriersHaveNoTopLevelE2EEEnvelope(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		msg  protoreflect.ProtoMessage
+	}{
+		{"MsgDataToMQ", &MsgDataToMQ{}},
+		{"MsgDataToDB", &MsgDataToDB{}},
+		{"MsgDataToMongoByMQ", &MsgDataToMongoByMQ{}},
+		{"PushMsgDataToMQ", &PushMsgDataToMQ{}},
+		{"MsgDataToModifyByMQ", &MsgDataToModifyByMQ{}},
+	} {
+		fields := c.msg.ProtoReflect().Descriptor().Fields()
+		for i := 0; i < fields.Len(); i++ {
+			f := fields.Get(i)
+			if f.Name() == "e2eeEnvelope" || f.JSONName() == "e2eeEnvelope" {
+				t.Fatalf("%s must not carry a top-level e2eeEnvelope (found field %d named %q, json %q); the envelope travels inside the embedded sdkws.MsgData", c.name, f.Number(), f.Name(), f.JSONName())
+			}
+		}
+	}
+}
