@@ -1619,9 +1619,26 @@ type MsgData struct {
 	// Additive field: field numbers 1-12 and 14-24 keep their numbers, types
 	// and wire types. Field 13 remains the pre-existing upstream gap and is
 	// still not claimed.
-	AcceptedTime  int64 `protobuf:"varint,25,opt,name=acceptedTime,proto3" json:"acceptedTime"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AcceptedTime int64 `protobuf:"varint,25,opt,name=acceptedTime,proto3" json:"acceptedTime"`
+	// External business reference identifier.
+	//
+	// Set by a business system that correlates this message with its own
+	// records. It is opaque to the messaging stack and is not interpreted by
+	// the server beyond length and character set validation.
+	//
+	// It must never replace `clientMsgID` or `serverMsgID`: it is not a message
+	// identifier, not an idempotency key and not a credential, and holding it
+	// must never authorize any operation.
+	//
+	// This module sets no fixed bound; the server validates the length and
+	// character set before accepting the message.
+	//
+	// Additive field: field numbers 1-12 and 14-25 keep their numbers, types
+	// and wire types. Field 13 remains the pre-existing upstream gap and is
+	// still not claimed.
+	ExternalReferenceID string `protobuf:"bytes,26,opt,name=externalReferenceID,proto3" json:"externalReferenceID"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *MsgData) Reset() {
@@ -1820,6 +1837,13 @@ func (x *MsgData) GetAcceptedTime() int64 {
 		return x.AcceptedTime
 	}
 	return 0
+}
+
+func (x *MsgData) GetExternalReferenceID() string {
+	if x != nil {
+		return x.ExternalReferenceID
+	}
+	return ""
 }
 
 type PushMessages struct {
@@ -5910,7 +5934,7 @@ const file_sdkws_sdkws_proto_rawDesc = "" +
 	"\x0fUserSendMsgResp\x12 \n" +
 	"\vserverMsgID\x18\x01 \x01(\tR\vserverMsgID\x12 \n" +
 	"\vclientMsgID\x18\x02 \x01(\tR\vclientMsgID\x12\x1a\n" +
-	"\bsendTime\x18\x03 \x01(\x03R\bsendTime\"\x91\a\n" +
+	"\bsendTime\x18\x03 \x01(\x03R\bsendTime\"\xc3\a\n" +
 	"\aMsgData\x12\x16\n" +
 	"\x06sendID\x18\x01 \x01(\tR\x06sendID\x12\x16\n" +
 	"\x06recvID\x18\x02 \x01(\tR\x06recvID\x12\x18\n" +
@@ -5938,7 +5962,8 @@ const file_sdkws_sdkws_proto_rawDesc = "" +
 	"\fattachedInfo\x18\x16 \x01(\tR\fattachedInfo\x12\x0e\n" +
 	"\x02ex\x18\x17 \x01(\tR\x02ex\x12I\n" +
 	"\vattachments\x18\x18 \x03(\v2'.openim.attachment.AttachmentDescriptorR\vattachments\x12\"\n" +
-	"\facceptedTime\x18\x19 \x01(\x03R\facceptedTime\x1a:\n" +
+	"\facceptedTime\x18\x19 \x01(\x03R\facceptedTime\x120\n" +
+	"\x13externalReferenceID\x18\x1a \x01(\tR\x13externalReferenceID\x1a:\n" +
 	"\fOptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\bR\x05value:\x028\x01\"\xd4\x02\n" +

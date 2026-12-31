@@ -231,6 +231,23 @@ message MsgData {
   // and wire types. Field 13 remains the pre-existing upstream gap and is
   // still not claimed.
   int64 acceptedTime = 25;
+  // External business reference identifier.
+  //
+  // Set by a business system that correlates this message with its own
+  // records. It is opaque to the messaging stack and is not interpreted by
+  // the server beyond length and character set validation.
+  //
+  // It must never replace `clientMsgID` or `serverMsgID`: it is not a message
+  // identifier, not an idempotency key and not a credential, and holding it
+  // must never authorize any operation.
+  //
+  // This module sets no fixed bound; the server validates the length and
+  // character set before accepting the message.
+  //
+  // Additive field: field numbers 1-12 and 14-25 keep their numbers, types
+  // and wire types. Field 13 remains the pre-existing upstream gap and is
+  // still not claimed.
+  string externalReferenceID = 26;
 }
 message PushMessages {
   map<string, PullMsgs> msgs = 1;

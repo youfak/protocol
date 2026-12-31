@@ -91,3 +91,41 @@ func TestEmbeddedMsgDataCarriesAcceptedTime(t *testing.T) {
 		t.Fatalf("sdkws.MsgData.acceptedTime has kind %s, want int64", got)
 	}
 }
+
+// externalReferenceID travels inside the embedded sdkws.MsgData as well. The
+// carriers must therefore not grow a second, top-level copy of it: a duplicate
+// would create two sources of truth for the same business reference.
+
+func TestEmbeddedMsgDataCarriesExternalReferenceID(t *testing.T) {
+	f := fieldByName(t, &sdkws.MsgData{}, "externalReferenceID")
+	if f == nil {
+		t.Fatal("sdkws.MsgData lost the externalReferenceID field")
+	}
+	if got := int32(f.Number()); got != 26 {
+		t.Fatalf("sdkws.MsgData.externalReferenceID has field number %d, want 26", got)
+	}
+	if got := f.Kind(); got != protoreflect.StringKind {
+		t.Fatalf("sdkws.MsgData.externalReferenceID has kind %s, want string", got)
+	}
+}
+
+func TestCarriersHaveNoTopLevelExternalReferenceID(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		msg  protoreflect.ProtoMessage
+	}{
+		{"MsgDataToMQ", &MsgDataToMQ{}},
+		{"MsgDataToDB", &MsgDataToDB{}},
+		{"MsgDataToMongoByMQ", &MsgDataToMongoByMQ{}},
+		{"PushMsgDataToMQ", &PushMsgDataToMQ{}},
+		{"MsgDataToModifyByMQ", &MsgDataToModifyByMQ{}},
+	} {
+		fields := c.msg.ProtoReflect().Descriptor().Fields()
+		for i := 0; i < fields.Len(); i++ {
+			f := fields.Get(i)
+			if f.Name() == "externalReferenceID" || f.JSONName() == "externalReferenceID" {
+				t.Fatalf("%s must not carry a top-level externalReferenceID (found field %d named %q, json %q); the business reference travels inside the embedded sdkws.MsgData", c.name, f.Number(), f.Name(), f.JSONName())
+			}
+		}
+	}
+}

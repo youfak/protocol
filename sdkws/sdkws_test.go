@@ -101,3 +101,19 @@ func TestMsgDataAcceptedTimeFieldNumberIsStable(t *testing.T) {
 		t.Fatalf("MsgData field 13 is the pre-existing upstream gap and must stay unused, found %q", f13.Name())
 	}
 }
+
+func TestMsgDataExternalReferenceIDFieldNumberIsStable(t *testing.T) {
+	field := (&MsgData{}).ProtoReflect().Descriptor().Fields().ByName(protoreflect.Name("externalReferenceID"))
+	if field == nil {
+		t.Fatal("MsgData lost the externalReferenceID field")
+	}
+	if got := int32(field.Number()); got != 26 {
+		t.Fatalf("externalReferenceID has field number %d, want 26; a field number must never be reassigned", got)
+	}
+	if got := field.Kind(); got != protoreflect.StringKind {
+		t.Fatalf("externalReferenceID has kind %s, want string", got)
+	}
+	if field.IsList() || field.IsMap() || field.Cardinality() != protoreflect.Optional {
+		t.Fatal("externalReferenceID must stay a singular scalar field")
+	}
+}
