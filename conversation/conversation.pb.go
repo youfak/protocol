@@ -3395,7 +3395,7 @@ const file_conversation_conversation_proto_rawDesc = "" +
 	"\vownerUserID\x18\x01 \x01(\tR\vownerUserID\x12&\n" +
 	"\x0eneedDeleteTime\x18\x02 \x01(\x03R\x0eneedDeleteTime\x12(\n" +
 	"\x0fconversationIDs\x18\x03 \x03(\tR\x0fconversationIDs\"\x19\n" +
-	"\x17DeleteConversationsResp2\xa0\x1a\n" +
+	"\x17DeleteConversationsResp2\xa6\x1a\n" +
 	"\fconversation\x12d\n" +
 	"\x0fGetConversation\x12'.openim.conversation.GetConversationReq\x1a(.openim.conversation.GetConversationResp\x12\x82\x01\n" +
 	"\x19GetSortedConversationList\x121.openim.conversation.GetSortedConversationListReq\x1a2.openim.conversation.GetSortedConversationListResp\x12p\n" +
@@ -3419,8 +3419,8 @@ const file_conversation_conversation_proto_rawDesc = "" +
 	"\x14GetOwnerConversation\x12,.openim.conversation.GetOwnerConversationReq\x1a-.openim.conversation.GetOwnerConversationResp\x12\x8b\x01\n" +
 	"\x1cGetConversationsNeedClearMsg\x124.openim.conversation.GetConversationsNeedClearMsgReq\x1a5.openim.conversation.GetConversationsNeedClearMsgResp\x12\x88\x01\n" +
 	"\x1bGetNotNotifyConversationIDs\x123.openim.conversation.GetNotNotifyConversationIDsReq\x1a4.openim.conversation.GetNotNotifyConversationIDsResp\x12\x7f\n" +
-	"\x18GetPinnedConversationIDs\x120.openim.conversation.GetPinnedConversationIDsReq\x1a1.openim.conversation.GetPinnedConversationIDsResp\x12\x7f\n" +
-	"\x18ClearUserConversationMsg\x120.openim.conversation.ClearUserConversationMsgReq\x1a1.openim.conversation.ClearUserConversationMsgResp\x12\x82\x01\n" +
+	"\x18GetPinnedConversationIDs\x120.openim.conversation.GetPinnedConversationIDsReq\x1a1.openim.conversation.GetPinnedConversationIDsResp\x12\x84\x01\n" +
+	"\x18ClearUserConversationMsg\x120.openim.conversation.ClearUserConversationMsgReq\x1a1.openim.conversation.ClearUserConversationMsgResp\"\x03\x88\x02\x01\x12\x82\x01\n" +
 	"\x19UpdateConversationsByUser\x121.openim.conversation.UpdateConversationsByUserReq\x1a2.openim.conversation.UpdateConversationsByUserResp\x12p\n" +
 	"\x13DeleteConversations\x12+.openim.conversation.DeleteConversationsReq\x1a,.openim.conversation.DeleteConversationsRespB,Z*github.com/openimsdk/protocol/conversationb\x06proto3"
 
