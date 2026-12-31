@@ -1602,7 +1602,24 @@ type MsgData struct {
 	//
 	// Field 13 is a pre-existing gap in the upstream baseline. This module does
 	// not claim it.
-	Attachments   []*attachment.AttachmentDescriptor `protobuf:"bytes,24,rep,name=attachments,proto3" json:"attachments"`
+	Attachments []*attachment.AttachmentDescriptor `protobuf:"bytes,24,rep,name=attachments,proto3" json:"attachments"`
+	// Server-accepted time, in Unix milliseconds.
+	//
+	// Written authoritatively by the server at the RPC acceptance boundary.
+	// A client must never set it; the server ignores and overwrites any
+	// client-supplied value.
+	//
+	// 0 means unset (older peers, and paths that are not wired yet).
+	//
+	// The Mongo persistence time, the MQ consumption time and the retry time
+	// must never be substituted for this value.
+	//
+	// The server side is not wired yet in this slice.
+	//
+	// Additive field: field numbers 1-12 and 14-24 keep their numbers, types
+	// and wire types. Field 13 remains the pre-existing upstream gap and is
+	// still not claimed.
+	AcceptedTime  int64 `protobuf:"varint,25,opt,name=acceptedTime,proto3" json:"acceptedTime"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1796,6 +1813,13 @@ func (x *MsgData) GetAttachments() []*attachment.AttachmentDescriptor {
 		return x.Attachments
 	}
 	return nil
+}
+
+func (x *MsgData) GetAcceptedTime() int64 {
+	if x != nil {
+		return x.AcceptedTime
+	}
+	return 0
 }
 
 type PushMessages struct {
@@ -5886,7 +5910,7 @@ const file_sdkws_sdkws_proto_rawDesc = "" +
 	"\x0fUserSendMsgResp\x12 \n" +
 	"\vserverMsgID\x18\x01 \x01(\tR\vserverMsgID\x12 \n" +
 	"\vclientMsgID\x18\x02 \x01(\tR\vclientMsgID\x12\x1a\n" +
-	"\bsendTime\x18\x03 \x01(\x03R\bsendTime\"\xed\x06\n" +
+	"\bsendTime\x18\x03 \x01(\x03R\bsendTime\"\x91\a\n" +
 	"\aMsgData\x12\x16\n" +
 	"\x06sendID\x18\x01 \x01(\tR\x06sendID\x12\x16\n" +
 	"\x06recvID\x18\x02 \x01(\tR\x06recvID\x12\x18\n" +
@@ -5913,7 +5937,8 @@ const file_sdkws_sdkws_proto_rawDesc = "" +
 	"\fatUserIDList\x18\x15 \x03(\tR\fatUserIDList\x12\"\n" +
 	"\fattachedInfo\x18\x16 \x01(\tR\fattachedInfo\x12\x0e\n" +
 	"\x02ex\x18\x17 \x01(\tR\x02ex\x12I\n" +
-	"\vattachments\x18\x18 \x03(\v2'.openim.attachment.AttachmentDescriptorR\vattachments\x1a:\n" +
+	"\vattachments\x18\x18 \x03(\v2'.openim.attachment.AttachmentDescriptorR\vattachments\x12\"\n" +
+	"\facceptedTime\x18\x19 \x01(\x03R\facceptedTime\x1a:\n" +
 	"\fOptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\bR\x05value:\x028\x01\"\xd4\x02\n" +

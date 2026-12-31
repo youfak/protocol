@@ -81,3 +81,23 @@ func TestMsgDataAttachmentFieldNumberIsStable(t *testing.T) {
 		t.Fatal("attachments must stay a repeated field")
 	}
 }
+
+func TestMsgDataAcceptedTimeFieldNumberIsStable(t *testing.T) {
+	fields := (&MsgData{}).ProtoReflect().Descriptor().Fields()
+	field := fields.ByName(protoreflect.Name("acceptedTime"))
+	if field == nil {
+		t.Fatal("MsgData lost the acceptedTime field")
+	}
+	if got := int32(field.Number()); got != 25 {
+		t.Fatalf("acceptedTime has field number %d, want 25; a field number must never be reassigned", got)
+	}
+	if got := field.Kind(); got != protoreflect.Int64Kind {
+		t.Fatalf("acceptedTime has kind %s, want int64", got)
+	}
+	if field.IsList() || field.IsMap() || field.Cardinality() != protoreflect.Optional {
+		t.Fatal("acceptedTime must stay a singular scalar field")
+	}
+	if f13 := fields.ByNumber(13); f13 != nil {
+		t.Fatalf("MsgData field 13 is the pre-existing upstream gap and must stay unused, found %q", f13.Name())
+	}
+}

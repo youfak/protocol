@@ -214,6 +214,23 @@ message MsgData {
   // Field 13 is a pre-existing gap in the upstream baseline. This module does
   // not claim it.
   repeated openim.attachment.AttachmentDescriptor attachments = 24;
+  // Server-accepted time, in Unix milliseconds.
+  //
+  // Written authoritatively by the server at the RPC acceptance boundary.
+  // A client must never set it; the server ignores and overwrites any
+  // client-supplied value.
+  //
+  // 0 means unset (older peers, and paths that are not wired yet).
+  //
+  // The Mongo persistence time, the MQ consumption time and the retry time
+  // must never be substituted for this value.
+  //
+  // The server side is not wired yet in this slice.
+  //
+  // Additive field: field numbers 1-12 and 14-24 keep their numbers, types
+  // and wire types. Field 13 remains the pre-existing upstream gap and is
+  // still not claimed.
+  int64 acceptedTime = 25;
 }
 message PushMessages {
   map<string, PullMsgs> msgs = 1;
