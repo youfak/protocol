@@ -380,6 +380,7 @@ func TestPublicKeyDirectoryEntryFieldNumbersAreStable(t *testing.T) {
 		"signatureInputVersion": 14,
 		"tenantID":              15,
 		"issuedAt":              16,
+		"operationID":           17,
 	})
 }
 
@@ -623,6 +624,7 @@ func TestKeyPackageFieldNumbersAreStable(t *testing.T) {
 		"oneTime":               12,
 		"issuedAt":              13,
 		"tenantID":              14,
+		"operationID":           15,
 	})
 }
 

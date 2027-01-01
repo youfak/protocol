@@ -55,6 +55,9 @@ func TestDeviceCiphertextFieldNumbersAreStable(t *testing.T) {
 		"ciphertext":     2,
 		"keyID":          3,
 		"nonce":          4,
+		// ADR 0034 section 11.1 (DEC-96): the per-device Signal message kind
+		// is an additive field on a new number. Fields 1-4 never move.
+		"kind": 5,
 	})
 }
 

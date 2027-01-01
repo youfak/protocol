@@ -593,7 +593,16 @@ type PublicKeyDirectoryEntry struct {
 	// Service instance or tenant identifier the signature is bound to.
 	TenantID string `protobuf:"bytes,15,opt,name=tenantID,proto3" json:"tenantID"`
 	// Unix milliseconds, part of the signed directory entry input.
-	IssuedAt      int64 `protobuf:"varint,16,opt,name=issuedAt,proto3" json:"issuedAt"`
+	IssuedAt int64 `protobuf:"varint,16,opt,name=issuedAt,proto3" json:"issuedAt"`
+	// The operation identifier of the publish request that produced
+	// `signature`.
+	//
+	// It is part of the signed header (docs/protocol/device-signature-inputs.md
+	// section 3), so a reader needs it to rebuild the signed bytes and verify
+	// the entry independently of the server. The server stores it with the
+	// entry and returns it unchanged; a value that was not signed simply fails
+	// verification, so carrying it back grants no trust.
+	OperationID   string `protobuf:"bytes,17,opt,name=operationID,proto3" json:"operationID"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -740,6 +749,13 @@ func (x *PublicKeyDirectoryEntry) GetIssuedAt() int64 {
 	return 0
 }
 
+func (x *PublicKeyDirectoryEntry) GetOperationID() string {
+	if x != nil {
+		return x.OperationID
+	}
+	return ""
+}
+
 // One-time key material offered to a peer that starts a session.
 type KeyPackage struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -770,7 +786,15 @@ type KeyPackage struct {
 	// Unix milliseconds, part of the signed input.
 	IssuedAt int64 `protobuf:"varint,13,opt,name=issuedAt,proto3" json:"issuedAt"`
 	// Tenant the signature is bound to.
-	TenantID      string `protobuf:"bytes,14,opt,name=tenantID,proto3" json:"tenantID"`
+	TenantID string `protobuf:"bytes,14,opt,name=tenantID,proto3" json:"tenantID"`
+	// The operation identifier of the upload request that produced
+	// `signature`.
+	//
+	// It is part of the signed header, so a device that fetches this package
+	// can rebuild the signed bytes and verify it against the signing key of
+	// the target device. It is the operation of the upload, never the
+	// operation of the fetch that claimed the package.
+	OperationID   string `protobuf:"bytes,15,opt,name=operationID,proto3" json:"operationID"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -899,6 +923,13 @@ func (x *KeyPackage) GetIssuedAt() int64 {
 func (x *KeyPackage) GetTenantID() string {
 	if x != nil {
 		return x.TenantID
+	}
+	return ""
+}
+
+func (x *KeyPackage) GetOperationID() string {
+	if x != nil {
+		return x.OperationID
 	}
 	return ""
 }
@@ -3791,7 +3822,7 @@ const file_device_device_proto_rawDesc = "" +
 	"\x10signingPublicKey\x18\v \x01(\fR\x10signingPublicKey\x12Q\n" +
 	"\x12signatureAlgorithm\x18\f \x01(\x0e2!.openim.device.SignatureAlgorithmR\x12signatureAlgorithm\x12,\n" +
 	"\x11signingKeyVersion\x18\r \x01(\x03R\x11signingKeyVersion\x124\n" +
-	"\x15mlsSignaturePublicKey\x18\x0e \x01(\fR\x15mlsSignaturePublicKey\"\x8e\x05\n" +
+	"\x15mlsSignaturePublicKey\x18\x0e \x01(\fR\x15mlsSignaturePublicKey\"\xb0\x05\n" +
 	"\x17PublicKeyDirectoryEntry\x12\x1a\n" +
 	"\bdeviceID\x18\x01 \x01(\tR\bdeviceID\x12\x16\n" +
 	"\x06userID\x18\x02 \x01(\tR\x06userID\x12,\n" +
@@ -3811,7 +3842,8 @@ const file_device_device_proto_rawDesc = "" +
 	"keyVersion\x124\n" +
 	"\x15signatureInputVersion\x18\x0e \x01(\tR\x15signatureInputVersion\x12\x1a\n" +
 	"\btenantID\x18\x0f \x01(\tR\btenantID\x12\x1a\n" +
-	"\bissuedAt\x18\x10 \x01(\x03R\bissuedAt\"\xfd\x03\n" +
+	"\bissuedAt\x18\x10 \x01(\x03R\bissuedAt\x12 \n" +
+	"\voperationID\x18\x11 \x01(\tR\voperationID\"\x9f\x04\n" +
 	"\n" +
 	"KeyPackage\x12\x1a\n" +
 	"\bdeviceID\x18\x01 \x01(\tR\bdeviceID\x12\x1e\n" +
@@ -3832,7 +3864,8 @@ const file_device_device_proto_rawDesc = "" +
 	"\vcipherSuite\x18\v \x01(\tR\vcipherSuite\x12\x18\n" +
 	"\aoneTime\x18\f \x01(\bR\aoneTime\x12\x1a\n" +
 	"\bissuedAt\x18\r \x01(\x03R\bissuedAt\x12\x1a\n" +
-	"\btenantID\x18\x0e \x01(\tR\btenantID\"Q\n" +
+	"\btenantID\x18\x0e \x01(\tR\btenantID\x12 \n" +
+	"\voperationID\x18\x0f \x01(\tR\voperationID\"Q\n" +
 	"\x13KeyPackageRejection\x12\"\n" +
 	"\fkeyPackageID\x18\x01 \x01(\tR\fkeyPackageID\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xc7\x03\n" +

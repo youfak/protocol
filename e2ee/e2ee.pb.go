@@ -200,6 +200,71 @@ func (MLSMessageKind) EnumDescriptor() ([]byte, []int) {
 	return file_e2ee_e2ee_proto_rawDescGZIP(), []int{2}
 }
 
+// Which kind of Signal message one DeviceCiphertext carries.
+//
+// ADR 0034 section 11.1 (DEC-96) approves B7: the kind is explicit per device
+// and must be the kind the Signal library actually produced for that device.
+// It is a parsing hint until an approved outer authentication binds it, so it
+// never proves who sent a message, that the message is authentic or that it
+// belongs to a conversation.
+//
+// A receiver must reject an unknown or missing kind. It must never guess the
+// kind from the first byte, from keyID, from the ciphertext length or from the
+// device identifier, and it must never try both kinds.
+//
+// The numbers are this module's own. A mapping from the library's internal
+// values must be explicit and must never be a numeric cast.
+type SignalMessageKind int32
+
+const (
+	SignalMessageKind_SIGNAL_MESSAGE_KIND_UNSPECIFIED SignalMessageKind = 0
+	// The first message of a session, which carries the handshake material.
+	SignalMessageKind_SIGNAL_MESSAGE_KIND_PREKEY SignalMessageKind = 1
+	// A message of an established session.
+	SignalMessageKind_SIGNAL_MESSAGE_KIND_WHISPER SignalMessageKind = 2
+)
+
+// Enum value maps for SignalMessageKind.
+var (
+	SignalMessageKind_name = map[int32]string{
+		0: "SIGNAL_MESSAGE_KIND_UNSPECIFIED",
+		1: "SIGNAL_MESSAGE_KIND_PREKEY",
+		2: "SIGNAL_MESSAGE_KIND_WHISPER",
+	}
+	SignalMessageKind_value = map[string]int32{
+		"SIGNAL_MESSAGE_KIND_UNSPECIFIED": 0,
+		"SIGNAL_MESSAGE_KIND_PREKEY":      1,
+		"SIGNAL_MESSAGE_KIND_WHISPER":     2,
+	}
+)
+
+func (x SignalMessageKind) Enum() *SignalMessageKind {
+	p := new(SignalMessageKind)
+	*p = x
+	return p
+}
+
+func (x SignalMessageKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SignalMessageKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_e2ee_e2ee_proto_enumTypes[3].Descriptor()
+}
+
+func (SignalMessageKind) Type() protoreflect.EnumType {
+	return &file_e2ee_e2ee_proto_enumTypes[3]
+}
+
+func (x SignalMessageKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SignalMessageKind.Descriptor instead.
+func (SignalMessageKind) EnumDescriptor() ([]byte, []int) {
+	return file_e2ee_e2ee_proto_rawDescGZIP(), []int{3}
+}
+
 type SecurityEventKind int32
 
 const (
@@ -254,11 +319,11 @@ func (x SecurityEventKind) String() string {
 }
 
 func (SecurityEventKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_e2ee_e2ee_proto_enumTypes[3].Descriptor()
+	return file_e2ee_e2ee_proto_enumTypes[4].Descriptor()
 }
 
 func (SecurityEventKind) Type() protoreflect.EnumType {
-	return &file_e2ee_e2ee_proto_enumTypes[3]
+	return &file_e2ee_e2ee_proto_enumTypes[4]
 }
 
 func (x SecurityEventKind) Number() protoreflect.EnumNumber {
@@ -267,7 +332,7 @@ func (x SecurityEventKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SecurityEventKind.Descriptor instead.
 func (SecurityEventKind) EnumDescriptor() ([]byte, []int) {
-	return file_e2ee_e2ee_proto_rawDescGZIP(), []int{3}
+	return file_e2ee_e2ee_proto_rawDescGZIP(), []int{4}
 }
 
 // One ciphertext addressed to one specific device.
@@ -285,7 +350,12 @@ type DeviceCiphertext struct {
 	// The nonce, when the suite does not derive it implicitly. An empty value
 	// means the suite derives it; a caller must never reuse a nonce with the
 	// same key.
-	Nonce         []byte `protobuf:"bytes,4,opt,name=nonce,proto3" json:"nonce"`
+	Nonce []byte `protobuf:"bytes,4,opt,name=nonce,proto3" json:"nonce"`
+	// The kind of Signal message ciphertext carries (ADR 0034 B7, DEC-96). It
+	// must be the kind the Signal library returned for this device. An unknown
+	// or missing kind must be rejected, never guessed. Devices of one envelope
+	// may carry different kinds.
+	Kind          SignalMessageKind `protobuf:"varint,5,opt,name=kind,proto3,enum=openim.e2ee.SignalMessageKind" json:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -346,6 +416,13 @@ func (x *DeviceCiphertext) GetNonce() []byte {
 		return x.Nonce
 	}
 	return nil
+}
+
+func (x *DeviceCiphertext) GetKind() SignalMessageKind {
+	if x != nil {
+		return x.Kind
+	}
+	return SignalMessageKind_SIGNAL_MESSAGE_KIND_UNSPECIFIED
 }
 
 // An opaque MLS wire message.
@@ -1145,14 +1222,15 @@ var File_e2ee_e2ee_proto protoreflect.FileDescriptor
 
 const file_e2ee_e2ee_proto_rawDesc = "" +
 	"\n" +
-	"\x0fe2ee/e2ee.proto\x12\vopenim.e2ee\"\x86\x01\n" +
+	"\x0fe2ee/e2ee.proto\x12\vopenim.e2ee\"\xba\x01\n" +
 	"\x10DeviceCiphertext\x12&\n" +
 	"\x0etargetDeviceID\x18\x01 \x01(\tR\x0etargetDeviceID\x12\x1e\n" +
 	"\n" +
 	"ciphertext\x18\x02 \x01(\fR\n" +
 	"ciphertext\x12\x14\n" +
 	"\x05keyID\x18\x03 \x01(\tR\x05keyID\x12\x14\n" +
-	"\x05nonce\x18\x04 \x01(\fR\x05nonce\"\x87\x01\n" +
+	"\x05nonce\x18\x04 \x01(\fR\x05nonce\x122\n" +
+	"\x04kind\x18\x05 \x01(\x0e2\x1e.openim.e2ee.SignalMessageKindR\x04kind\"\x87\x01\n" +
 	"\n" +
 	"MLSMessage\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\fR\amessage\x12\x18\n" +
@@ -1235,7 +1313,11 @@ const file_e2ee_e2ee_proto_rawDesc = "" +
 	"\x1cMLS_MESSAGE_KIND_APPLICATION\x10\x01\x12\x1d\n" +
 	"\x19MLS_MESSAGE_KIND_PROPOSAL\x10\x02\x12\x1b\n" +
 	"\x17MLS_MESSAGE_KIND_COMMIT\x10\x03\x12\x1c\n" +
-	"\x18MLS_MESSAGE_KIND_WELCOME\x10\x04*\xb4\x03\n" +
+	"\x18MLS_MESSAGE_KIND_WELCOME\x10\x04*y\n" +
+	"\x11SignalMessageKind\x12#\n" +
+	"\x1fSIGNAL_MESSAGE_KIND_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aSIGNAL_MESSAGE_KIND_PREKEY\x10\x01\x12\x1f\n" +
+	"\x1bSIGNAL_MESSAGE_KIND_WHISPER\x10\x02*\xb4\x03\n" +
 	"\x11SecurityEventKind\x12#\n" +
 	"\x1fSECURITY_EVENT_KIND_UNSPECIFIED\x10\x00\x12(\n" +
 	"$SECURITY_EVENT_KIND_IDENTITY_CHANGED\x10\x01\x12)\n" +
@@ -1264,47 +1346,49 @@ func file_e2ee_e2ee_proto_rawDescGZIP() []byte {
 	return file_e2ee_e2ee_proto_rawDescData
 }
 
-var file_e2ee_e2ee_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_e2ee_e2ee_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_e2ee_e2ee_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_e2ee_e2ee_proto_goTypes = []any{
 	(ProtocolKind)(0),                           // 0: openim.e2ee.ProtocolKind
 	(SecurityState)(0),                          // 1: openim.e2ee.SecurityState
 	(MLSMessageKind)(0),                         // 2: openim.e2ee.MLSMessageKind
-	(SecurityEventKind)(0),                      // 3: openim.e2ee.SecurityEventKind
-	(*DeviceCiphertext)(nil),                    // 4: openim.e2ee.DeviceCiphertext
-	(*MLSMessage)(nil),                          // 5: openim.e2ee.MLSMessage
-	(*EncryptedEnvelope)(nil),                   // 6: openim.e2ee.EncryptedEnvelope
-	(*ConversationSecurityState)(nil),           // 7: openim.e2ee.ConversationSecurityState
-	(*SecurityEvent)(nil),                       // 8: openim.e2ee.SecurityEvent
-	(*GetStatusReq)(nil),                        // 9: openim.e2ee.GetStatusReq
-	(*GetStatusResp)(nil),                       // 10: openim.e2ee.GetStatusResp
-	(*GetConversationSecurityStateReq)(nil),     // 11: openim.e2ee.GetConversationSecurityStateReq
-	(*GetConversationSecurityStateResp)(nil),    // 12: openim.e2ee.GetConversationSecurityStateResp
-	(*UpdateConversationSecurityStateReq)(nil),  // 13: openim.e2ee.UpdateConversationSecurityStateReq
-	(*UpdateConversationSecurityStateResp)(nil), // 14: openim.e2ee.UpdateConversationSecurityStateResp
+	(SignalMessageKind)(0),                      // 3: openim.e2ee.SignalMessageKind
+	(SecurityEventKind)(0),                      // 4: openim.e2ee.SecurityEventKind
+	(*DeviceCiphertext)(nil),                    // 5: openim.e2ee.DeviceCiphertext
+	(*MLSMessage)(nil),                          // 6: openim.e2ee.MLSMessage
+	(*EncryptedEnvelope)(nil),                   // 7: openim.e2ee.EncryptedEnvelope
+	(*ConversationSecurityState)(nil),           // 8: openim.e2ee.ConversationSecurityState
+	(*SecurityEvent)(nil),                       // 9: openim.e2ee.SecurityEvent
+	(*GetStatusReq)(nil),                        // 10: openim.e2ee.GetStatusReq
+	(*GetStatusResp)(nil),                       // 11: openim.e2ee.GetStatusResp
+	(*GetConversationSecurityStateReq)(nil),     // 12: openim.e2ee.GetConversationSecurityStateReq
+	(*GetConversationSecurityStateResp)(nil),    // 13: openim.e2ee.GetConversationSecurityStateResp
+	(*UpdateConversationSecurityStateReq)(nil),  // 14: openim.e2ee.UpdateConversationSecurityStateReq
+	(*UpdateConversationSecurityStateResp)(nil), // 15: openim.e2ee.UpdateConversationSecurityStateResp
 }
 var file_e2ee_e2ee_proto_depIdxs = []int32{
-	2,  // 0: openim.e2ee.MLSMessage.kind:type_name -> openim.e2ee.MLSMessageKind
-	0,  // 1: openim.e2ee.EncryptedEnvelope.protocol:type_name -> openim.e2ee.ProtocolKind
-	4,  // 2: openim.e2ee.EncryptedEnvelope.deviceCiphertexts:type_name -> openim.e2ee.DeviceCiphertext
-	5,  // 3: openim.e2ee.EncryptedEnvelope.mls:type_name -> openim.e2ee.MLSMessage
-	0,  // 4: openim.e2ee.ConversationSecurityState.protocol:type_name -> openim.e2ee.ProtocolKind
-	1,  // 5: openim.e2ee.ConversationSecurityState.state:type_name -> openim.e2ee.SecurityState
-	3,  // 6: openim.e2ee.SecurityEvent.kind:type_name -> openim.e2ee.SecurityEventKind
-	7,  // 7: openim.e2ee.GetConversationSecurityStateResp.state:type_name -> openim.e2ee.ConversationSecurityState
-	7,  // 8: openim.e2ee.UpdateConversationSecurityStateReq.state:type_name -> openim.e2ee.ConversationSecurityState
-	7,  // 9: openim.e2ee.UpdateConversationSecurityStateResp.state:type_name -> openim.e2ee.ConversationSecurityState
-	9,  // 10: openim.e2ee.E2EEService.GetStatus:input_type -> openim.e2ee.GetStatusReq
-	11, // 11: openim.e2ee.E2EEService.GetConversationSecurityState:input_type -> openim.e2ee.GetConversationSecurityStateReq
-	13, // 12: openim.e2ee.E2EEService.UpdateConversationSecurityState:input_type -> openim.e2ee.UpdateConversationSecurityStateReq
-	10, // 13: openim.e2ee.E2EEService.GetStatus:output_type -> openim.e2ee.GetStatusResp
-	12, // 14: openim.e2ee.E2EEService.GetConversationSecurityState:output_type -> openim.e2ee.GetConversationSecurityStateResp
-	14, // 15: openim.e2ee.E2EEService.UpdateConversationSecurityState:output_type -> openim.e2ee.UpdateConversationSecurityStateResp
-	13, // [13:16] is the sub-list for method output_type
-	10, // [10:13] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	3,  // 0: openim.e2ee.DeviceCiphertext.kind:type_name -> openim.e2ee.SignalMessageKind
+	2,  // 1: openim.e2ee.MLSMessage.kind:type_name -> openim.e2ee.MLSMessageKind
+	0,  // 2: openim.e2ee.EncryptedEnvelope.protocol:type_name -> openim.e2ee.ProtocolKind
+	5,  // 3: openim.e2ee.EncryptedEnvelope.deviceCiphertexts:type_name -> openim.e2ee.DeviceCiphertext
+	6,  // 4: openim.e2ee.EncryptedEnvelope.mls:type_name -> openim.e2ee.MLSMessage
+	0,  // 5: openim.e2ee.ConversationSecurityState.protocol:type_name -> openim.e2ee.ProtocolKind
+	1,  // 6: openim.e2ee.ConversationSecurityState.state:type_name -> openim.e2ee.SecurityState
+	4,  // 7: openim.e2ee.SecurityEvent.kind:type_name -> openim.e2ee.SecurityEventKind
+	8,  // 8: openim.e2ee.GetConversationSecurityStateResp.state:type_name -> openim.e2ee.ConversationSecurityState
+	8,  // 9: openim.e2ee.UpdateConversationSecurityStateReq.state:type_name -> openim.e2ee.ConversationSecurityState
+	8,  // 10: openim.e2ee.UpdateConversationSecurityStateResp.state:type_name -> openim.e2ee.ConversationSecurityState
+	10, // 11: openim.e2ee.E2EEService.GetStatus:input_type -> openim.e2ee.GetStatusReq
+	12, // 12: openim.e2ee.E2EEService.GetConversationSecurityState:input_type -> openim.e2ee.GetConversationSecurityStateReq
+	14, // 13: openim.e2ee.E2EEService.UpdateConversationSecurityState:input_type -> openim.e2ee.UpdateConversationSecurityStateReq
+	11, // 14: openim.e2ee.E2EEService.GetStatus:output_type -> openim.e2ee.GetStatusResp
+	13, // 15: openim.e2ee.E2EEService.GetConversationSecurityState:output_type -> openim.e2ee.GetConversationSecurityStateResp
+	15, // 16: openim.e2ee.E2EEService.UpdateConversationSecurityState:output_type -> openim.e2ee.UpdateConversationSecurityStateResp
+	14, // [14:17] is the sub-list for method output_type
+	11, // [11:14] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_e2ee_e2ee_proto_init() }
@@ -1317,7 +1401,7 @@ func file_e2ee_e2ee_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_e2ee_e2ee_proto_rawDesc), len(file_e2ee_e2ee_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,

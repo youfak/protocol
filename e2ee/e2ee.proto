@@ -52,6 +52,28 @@ enum MLSMessageKind {
   MLS_MESSAGE_KIND_WELCOME = 4;
 }
 
+// Which kind of Signal message one DeviceCiphertext carries.
+//
+// ADR 0034 section 11.1 (DEC-96) approves B7: the kind is explicit per device
+// and must be the kind the Signal library actually produced for that device.
+// It is a parsing hint until an approved outer authentication binds it, so it
+// never proves who sent a message, that the message is authentic or that it
+// belongs to a conversation.
+//
+// A receiver must reject an unknown or missing kind. It must never guess the
+// kind from the first byte, from keyID, from the ciphertext length or from the
+// device identifier, and it must never try both kinds.
+//
+// The numbers are this module's own. A mapping from the library's internal
+// values must be explicit and must never be a numeric cast.
+enum SignalMessageKind {
+  SIGNAL_MESSAGE_KIND_UNSPECIFIED = 0;
+  // The first message of a session, which carries the handshake material.
+  SIGNAL_MESSAGE_KIND_PREKEY = 1;
+  // A message of an established session.
+  SIGNAL_MESSAGE_KIND_WHISPER = 2;
+}
+
 // One ciphertext addressed to one specific device.
 //
 // A single chat has one entry per authorized device of the peer, because each
@@ -67,6 +89,11 @@ message DeviceCiphertext {
   // means the suite derives it; a caller must never reuse a nonce with the
   // same key.
   bytes nonce = 4;
+  // The kind of Signal message ciphertext carries (ADR 0034 B7, DEC-96). It
+  // must be the kind the Signal library returned for this device. An unknown
+  // or missing kind must be rejected, never guessed. Devices of one envelope
+  // may carry different kinds.
+  SignalMessageKind kind = 5;
 }
 
 // An opaque MLS wire message.

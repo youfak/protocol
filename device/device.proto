@@ -168,6 +168,15 @@ message PublicKeyDirectoryEntry {
   string tenantID = 15;
   // Unix milliseconds, part of the signed directory entry input.
   int64 issuedAt = 16;
+  // The operation identifier of the publish request that produced
+  // `signature`.
+  //
+  // It is part of the signed header (docs/protocol/device-signature-inputs.md
+  // section 3), so a reader needs it to rebuild the signed bytes and verify
+  // the entry independently of the server. The server stores it with the
+  // entry and returns it unchanged; a value that was not signed simply fails
+  // verification, so carrying it back grants no trust.
+  string operationID = 17;
 }
 
 // One-time key material offered to a peer that starts a session.
@@ -200,6 +209,14 @@ message KeyPackage {
   int64 issuedAt = 13;
   // Tenant the signature is bound to.
   string tenantID = 14;
+  // The operation identifier of the upload request that produced
+  // `signature`.
+  //
+  // It is part of the signed header, so a device that fetches this package
+  // can rebuild the signed bytes and verify it against the signing key of
+  // the target device. It is the operation of the upload, never the
+  // operation of the fetch that claimed the package.
+  string operationID = 15;
 }
 
 // Why one uploaded package was refused.
