@@ -96,6 +96,16 @@ const (
 	ClearConversationNotification       = 1703
 	ConversationDeleteNotification      = 1704
 
+	// Device directory.
+	//
+	// A trigger and nothing else. A client that receives it must re-read the
+	// authoritative directory and verify the revocation evidence itself;
+	// removing a device because this notification said so, or because the
+	// server no longer lists it, is forbidden. It stays outside the friend,
+	// user and group ranges so a client routes it to its own handler instead
+	// of to a relationship handler.
+	DeviceRevocationNotification = 1801
+
 	BusinessNotificationBegin = 2000
 	BusinessNotification      = 2001
 	BusinessNotificationEnd   = 2099
