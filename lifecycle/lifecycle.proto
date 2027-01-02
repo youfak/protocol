@@ -263,4 +263,17 @@ message TombstoneRange {
 service LifecycleService {
   // Pull the tombstones one device has not applied yet, oldest first.
   rpc ListTombstones(ListTombstonesReq) returns (ListTombstonesResp);
+
+  // Read the current automatic deletion policy of one conversation. Every
+  // member may read it; the server still resolves the caller itself.
+  rpc GetLifecyclePolicy(GetLifecyclePolicyReq) returns (GetLifecyclePolicyResp);
+
+  // Change the automatic deletion policy of one conversation.
+  //
+  // A single chat may be changed by either party. A group may only be changed
+  // by its owner or an authorized administrator, and the server checks that
+  // itself: hiding the control in a client is not a permission check. A stale
+  // expectedPolicyVersion is answered with a conflict instead of overwriting
+  // a newer version.
+  rpc SetAutoDeletePolicy(SetAutoDeletePolicyReq) returns (SetAutoDeletePolicyResp);
 }

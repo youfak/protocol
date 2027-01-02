@@ -19,7 +19,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	LifecycleService_ListTombstones_FullMethodName = "/openim.lifecycle.LifecycleService/ListTombstones"
+	LifecycleService_ListTombstones_FullMethodName      = "/openim.lifecycle.LifecycleService/ListTombstones"
+	LifecycleService_GetLifecyclePolicy_FullMethodName  = "/openim.lifecycle.LifecycleService/GetLifecyclePolicy"
+	LifecycleService_SetAutoDeletePolicy_FullMethodName = "/openim.lifecycle.LifecycleService/SetAutoDeletePolicy"
 )
 
 // LifecycleServiceClient is the client API for LifecycleService service.
@@ -35,6 +37,17 @@ const (
 type LifecycleServiceClient interface {
 	// Pull the tombstones one device has not applied yet, oldest first.
 	ListTombstones(ctx context.Context, in *ListTombstonesReq, opts ...grpc.CallOption) (*ListTombstonesResp, error)
+	// Read the current automatic deletion policy of one conversation. Every
+	// member may read it; the server still resolves the caller itself.
+	GetLifecyclePolicy(ctx context.Context, in *GetLifecyclePolicyReq, opts ...grpc.CallOption) (*GetLifecyclePolicyResp, error)
+	// Change the automatic deletion policy of one conversation.
+	//
+	// A single chat may be changed by either party. A group may only be changed
+	// by its owner or an authorized administrator, and the server checks that
+	// itself: hiding the control in a client is not a permission check. A stale
+	// expectedPolicyVersion is answered with a conflict instead of overwriting
+	// a newer version.
+	SetAutoDeletePolicy(ctx context.Context, in *SetAutoDeletePolicyReq, opts ...grpc.CallOption) (*SetAutoDeletePolicyResp, error)
 }
 
 type lifecycleServiceClient struct {
@@ -55,6 +68,26 @@ func (c *lifecycleServiceClient) ListTombstones(ctx context.Context, in *ListTom
 	return out, nil
 }
 
+func (c *lifecycleServiceClient) GetLifecyclePolicy(ctx context.Context, in *GetLifecyclePolicyReq, opts ...grpc.CallOption) (*GetLifecyclePolicyResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetLifecyclePolicyResp)
+	err := c.cc.Invoke(ctx, LifecycleService_GetLifecyclePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *lifecycleServiceClient) SetAutoDeletePolicy(ctx context.Context, in *SetAutoDeletePolicyReq, opts ...grpc.CallOption) (*SetAutoDeletePolicyResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetAutoDeletePolicyResp)
+	err := c.cc.Invoke(ctx, LifecycleService_SetAutoDeletePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // LifecycleServiceServer is the server API for LifecycleService service.
 // All implementations must embed UnimplementedLifecycleServiceServer
 // for forward compatibility.
@@ -68,6 +101,17 @@ func (c *lifecycleServiceClient) ListTombstones(ctx context.Context, in *ListTom
 type LifecycleServiceServer interface {
 	// Pull the tombstones one device has not applied yet, oldest first.
 	ListTombstones(context.Context, *ListTombstonesReq) (*ListTombstonesResp, error)
+	// Read the current automatic deletion policy of one conversation. Every
+	// member may read it; the server still resolves the caller itself.
+	GetLifecyclePolicy(context.Context, *GetLifecyclePolicyReq) (*GetLifecyclePolicyResp, error)
+	// Change the automatic deletion policy of one conversation.
+	//
+	// A single chat may be changed by either party. A group may only be changed
+	// by its owner or an authorized administrator, and the server checks that
+	// itself: hiding the control in a client is not a permission check. A stale
+	// expectedPolicyVersion is answered with a conflict instead of overwriting
+	// a newer version.
+	SetAutoDeletePolicy(context.Context, *SetAutoDeletePolicyReq) (*SetAutoDeletePolicyResp, error)
 	mustEmbedUnimplementedLifecycleServiceServer()
 }
 
@@ -80,6 +124,12 @@ type UnimplementedLifecycleServiceServer struct{}
 
 func (UnimplementedLifecycleServiceServer) ListTombstones(context.Context, *ListTombstonesReq) (*ListTombstonesResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTombstones not implemented")
+}
+func (UnimplementedLifecycleServiceServer) GetLifecyclePolicy(context.Context, *GetLifecyclePolicyReq) (*GetLifecyclePolicyResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetLifecyclePolicy not implemented")
+}
+func (UnimplementedLifecycleServiceServer) SetAutoDeletePolicy(context.Context, *SetAutoDeletePolicyReq) (*SetAutoDeletePolicyResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetAutoDeletePolicy not implemented")
 }
 func (UnimplementedLifecycleServiceServer) mustEmbedUnimplementedLifecycleServiceServer() {}
 func (UnimplementedLifecycleServiceServer) testEmbeddedByValue()                          {}
@@ -120,6 +170,42 @@ func _LifecycleService_ListTombstones_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LifecycleService_GetLifecyclePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLifecyclePolicyReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LifecycleServiceServer).GetLifecyclePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LifecycleService_GetLifecyclePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LifecycleServiceServer).GetLifecyclePolicy(ctx, req.(*GetLifecyclePolicyReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LifecycleService_SetAutoDeletePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetAutoDeletePolicyReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LifecycleServiceServer).SetAutoDeletePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LifecycleService_SetAutoDeletePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LifecycleServiceServer).SetAutoDeletePolicy(ctx, req.(*SetAutoDeletePolicyReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // LifecycleService_ServiceDesc is the grpc.ServiceDesc for LifecycleService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -130,6 +216,14 @@ var LifecycleService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListTombstones",
 			Handler:    _LifecycleService_ListTombstones_Handler,
+		},
+		{
+			MethodName: "GetLifecyclePolicy",
+			Handler:    _LifecycleService_GetLifecyclePolicy_Handler,
+		},
+		{
+			MethodName: "SetAutoDeletePolicy",
+			Handler:    _LifecycleService_SetAutoDeletePolicy_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

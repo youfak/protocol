@@ -1697,9 +1697,11 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"\x1eLIFECYCLE_ERROR_CODE_NOT_FOUND\x10\x04\x12(\n" +
 	"$LIFECYCLE_ERROR_CODE_BATCH_TOO_LARGE\x10\x05\x12*\n" +
 	"&LIFECYCLE_ERROR_CODE_SCOPE_NOT_ALLOWED\x10\x06\x12+\n" +
-	"'LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT\x10\a2o\n" +
+	"'LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT\x10\a2\xc4\x02\n" +
 	"\x10LifecycleService\x12[\n" +
-	"\x0eListTombstones\x12#.openim.lifecycle.ListTombstonesReq\x1a$.openim.lifecycle.ListTombstonesRespB)Z'github.com/openimsdk/protocol/lifecycleb\x06proto3"
+	"\x0eListTombstones\x12#.openim.lifecycle.ListTombstonesReq\x1a$.openim.lifecycle.ListTombstonesResp\x12g\n" +
+	"\x12GetLifecyclePolicy\x12'.openim.lifecycle.GetLifecyclePolicyReq\x1a(.openim.lifecycle.GetLifecyclePolicyResp\x12j\n" +
+	"\x13SetAutoDeletePolicy\x12(.openim.lifecycle.SetAutoDeletePolicyReq\x1a).openim.lifecycle.SetAutoDeletePolicyRespB)Z'github.com/openimsdk/protocol/lifecycleb\x06proto3"
 
 var (
 	file_lifecycle_lifecycle_proto_rawDescOnce sync.Once
@@ -1758,9 +1760,13 @@ var file_lifecycle_lifecycle_proto_depIdxs = []int32{
 	2,  // 17: openim.lifecycle.TombstoneRange.scope:type_name -> openim.lifecycle.DeleteScope
 	3,  // 18: openim.lifecycle.TombstoneRange.reason:type_name -> openim.lifecycle.DeleteReason
 	17, // 19: openim.lifecycle.LifecycleService.ListTombstones:input_type -> openim.lifecycle.ListTombstonesReq
-	18, // 20: openim.lifecycle.LifecycleService.ListTombstones:output_type -> openim.lifecycle.ListTombstonesResp
-	20, // [20:21] is the sub-list for method output_type
-	19, // [19:20] is the sub-list for method input_type
+	15, // 20: openim.lifecycle.LifecycleService.GetLifecyclePolicy:input_type -> openim.lifecycle.GetLifecyclePolicyReq
+	6,  // 21: openim.lifecycle.LifecycleService.SetAutoDeletePolicy:input_type -> openim.lifecycle.SetAutoDeletePolicyReq
+	18, // 22: openim.lifecycle.LifecycleService.ListTombstones:output_type -> openim.lifecycle.ListTombstonesResp
+	16, // 23: openim.lifecycle.LifecycleService.GetLifecyclePolicy:output_type -> openim.lifecycle.GetLifecyclePolicyResp
+	7,  // 24: openim.lifecycle.LifecycleService.SetAutoDeletePolicy:output_type -> openim.lifecycle.SetAutoDeletePolicyResp
+	22, // [22:25] is the sub-list for method output_type
+	19, // [19:22] is the sub-list for method input_type
 	19, // [19:19] is the sub-list for extension type_name
 	19, // [19:19] is the sub-list for extension extendee
 	0,  // [0:19] is the sub-list for field type_name
