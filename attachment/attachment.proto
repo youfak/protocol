@@ -651,6 +651,103 @@ message ListAttachmentLifecycleEventsResp {
   bool needsFullSnapshot = 4;
 }
 
+// ---- Binding an uploaded object to the message that carries it ----
+//
+// Binding is what turns an uploaded ciphertext into something a recipient
+// may download. Until an object is bound no user holds a reference to it,
+// and the authoritative reference set refuses every download credential.
+//
+// The call is SERVER INTERNAL. No route of the HTTP gateway maps to it: it
+// exists so that the message domain can create the references of a message
+// it is about to deliver, while the attachment domain stays the only writer
+// of its own reference set. A caller that is not a participant of the
+// conversation is refused, and the recipients are computed by the server
+// from the conversation membership, never supplied by the caller.
+//
+// It carries no key, no file name, no MIME type, no plaintext hash and no
+// media property, exactly like the rest of this module.
+
+// One object of the message that is being bound.
+message BindE2EEAttachment {
+  // Object reference, as it appears in `AttachmentDescriptor.objectID`.
+  string objectID = 1;
+
+  // The three values below are re-checked against the object record. A
+  // descriptor that disagrees with the record is refused: a message must
+  // never advertise a container version, a ciphertext length or a chunk
+  // size the stored object does not have, because a recipient parses the
+  // container with them.
+  AttachmentContainerVersion containerVersion = 2;
+  int64 ciphertextLength = 3;
+  uint32 chunkSize = 4;
+
+  // For a derived object: the objectID of the original it was derived from.
+  //
+  // A derived object has no upload path of its own yet, so a deployment
+  // refuses a non-empty value instead of binding an object it cannot relate
+  // to its original.
+  string derivedFromObjectID = 5;
+}
+
+message BindE2EEAttachmentsReq {
+  // Conversation the message belongs to, as the server computed it. It must
+  // never be a notification conversation: a notification carries no
+  // attachment.
+  string conversationID = 1;
+
+  // Client generated identifier of the message that carries the references.
+  // It is what lets a device attach a reference level event to the message
+  // it already holds. It is NOT a server authoritative field and must never
+  // be used for authorization or for deduplicating a server side fact.
+  string clientMsgID = 2;
+
+  // Sequence number of the message, when the message domain already knows
+  // it. Zero when the sequence number is assigned after the message is
+  // bound; a device then correlates the reference by `clientMsgID`.
+  int64 seq = 3;
+
+  repeated BindE2EEAttachment attachments = 4;
+
+  string operationID = 5;
+
+  // The sender of the message. It must be the caller: a binding is made by
+  // the sender of the message it describes, never on behalf of somebody else.
+  string sendID = 6;
+
+  // The peer of a SINGLE conversation. Empty for a group conversation.
+  //
+  // The two identifiers are what the server re-derives `conversationID` from,
+  // so a request that names a conversation these two users do not form is
+  // refused. A user identifier may contain the separator of a conversation
+  // identifier, so the pair can never be recovered from `conversationID`.
+  string recvID = 7;
+
+  // The group of a GROUP conversation. Empty for a single conversation.
+  //
+  // The participants of the binding are the members the server reads for this
+  // group. A request never names them.
+  string groupID = 8;
+}
+
+// One object that is now bound to the message.
+//
+// It deliberately carries no reference identifier: a reference belongs to
+// one holder, and no caller of this method needs one.
+message BoundAttachment {
+  string objectID = 1;
+
+  // Identifier of the logical attachment, copied from the object record.
+  string attachmentID = 2;
+
+  // End of the SERVER STORAGE lifetime of the object, in Unix milliseconds.
+  // Zero when the storage lifetime never ends.
+  int64 storageExpiresAt = 3;
+}
+
+message BindE2EEAttachmentsResp {
+  repeated BoundAttachment bound = 1;
+}
+
 // ---- RPC ----
 //
 // The service is declared here so that the server and every platform bind the
@@ -665,4 +762,8 @@ service AttachmentService {
   rpc GetE2EEAttachmentURL(GetE2EEAttachmentURLReq) returns (GetE2EEAttachmentURLResp);
   // Pulls the attachment lifecycle events a device has not applied yet.
   rpc ListAttachmentLifecycleEvents(ListAttachmentLifecycleEventsReq) returns (ListAttachmentLifecycleEventsResp);
+  // Binds the uploaded objects of ONE message to that message, so that the
+  // participants of the conversation hold a reference and may be granted a
+  // download credential. Server internal: no HTTP route maps to it.
+  rpc BindE2EEAttachments(BindE2EEAttachmentsReq) returns (BindE2EEAttachmentsResp);
 }

@@ -25,6 +25,7 @@ const (
 	AttachmentService_AbortE2EEUpload_FullMethodName               = "/openim.attachment.AttachmentService/AbortE2EEUpload"
 	AttachmentService_GetE2EEAttachmentURL_FullMethodName          = "/openim.attachment.AttachmentService/GetE2EEAttachmentURL"
 	AttachmentService_ListAttachmentLifecycleEvents_FullMethodName = "/openim.attachment.AttachmentService/ListAttachmentLifecycleEvents"
+	AttachmentService_BindE2EEAttachments_FullMethodName           = "/openim.attachment.AttachmentService/BindE2EEAttachments"
 )
 
 // AttachmentServiceClient is the client API for AttachmentService service.
@@ -45,6 +46,10 @@ type AttachmentServiceClient interface {
 	GetE2EEAttachmentURL(ctx context.Context, in *GetE2EEAttachmentURLReq, opts ...grpc.CallOption) (*GetE2EEAttachmentURLResp, error)
 	// Pulls the attachment lifecycle events a device has not applied yet.
 	ListAttachmentLifecycleEvents(ctx context.Context, in *ListAttachmentLifecycleEventsReq, opts ...grpc.CallOption) (*ListAttachmentLifecycleEventsResp, error)
+	// Binds the uploaded objects of ONE message to that message, so that the
+	// participants of the conversation hold a reference and may be granted a
+	// download credential. Server internal: no HTTP route maps to it.
+	BindE2EEAttachments(ctx context.Context, in *BindE2EEAttachmentsReq, opts ...grpc.CallOption) (*BindE2EEAttachmentsResp, error)
 }
 
 type attachmentServiceClient struct {
@@ -115,6 +120,16 @@ func (c *attachmentServiceClient) ListAttachmentLifecycleEvents(ctx context.Cont
 	return out, nil
 }
 
+func (c *attachmentServiceClient) BindE2EEAttachments(ctx context.Context, in *BindE2EEAttachmentsReq, opts ...grpc.CallOption) (*BindE2EEAttachmentsResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BindE2EEAttachmentsResp)
+	err := c.cc.Invoke(ctx, AttachmentService_BindE2EEAttachments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AttachmentServiceServer is the server API for AttachmentService service.
 // All implementations must embed UnimplementedAttachmentServiceServer
 // for forward compatibility.
@@ -133,6 +148,10 @@ type AttachmentServiceServer interface {
 	GetE2EEAttachmentURL(context.Context, *GetE2EEAttachmentURLReq) (*GetE2EEAttachmentURLResp, error)
 	// Pulls the attachment lifecycle events a device has not applied yet.
 	ListAttachmentLifecycleEvents(context.Context, *ListAttachmentLifecycleEventsReq) (*ListAttachmentLifecycleEventsResp, error)
+	// Binds the uploaded objects of ONE message to that message, so that the
+	// participants of the conversation hold a reference and may be granted a
+	// download credential. Server internal: no HTTP route maps to it.
+	BindE2EEAttachments(context.Context, *BindE2EEAttachmentsReq) (*BindE2EEAttachmentsResp, error)
 	mustEmbedUnimplementedAttachmentServiceServer()
 }
 
@@ -160,6 +179,9 @@ func (UnimplementedAttachmentServiceServer) GetE2EEAttachmentURL(context.Context
 }
 func (UnimplementedAttachmentServiceServer) ListAttachmentLifecycleEvents(context.Context, *ListAttachmentLifecycleEventsReq) (*ListAttachmentLifecycleEventsResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAttachmentLifecycleEvents not implemented")
+}
+func (UnimplementedAttachmentServiceServer) BindE2EEAttachments(context.Context, *BindE2EEAttachmentsReq) (*BindE2EEAttachmentsResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method BindE2EEAttachments not implemented")
 }
 func (UnimplementedAttachmentServiceServer) mustEmbedUnimplementedAttachmentServiceServer() {}
 func (UnimplementedAttachmentServiceServer) testEmbeddedByValue()                           {}
@@ -290,6 +312,24 @@ func _AttachmentService_ListAttachmentLifecycleEvents_Handler(srv interface{}, c
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AttachmentService_BindE2EEAttachments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BindE2EEAttachmentsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AttachmentServiceServer).BindE2EEAttachments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AttachmentService_BindE2EEAttachments_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AttachmentServiceServer).BindE2EEAttachments(ctx, req.(*BindE2EEAttachmentsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AttachmentService_ServiceDesc is the grpc.ServiceDesc for AttachmentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -320,6 +360,10 @@ var AttachmentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAttachmentLifecycleEvents",
 			Handler:    _AttachmentService_ListAttachmentLifecycleEvents_Handler,
+		},
+		{
+			MethodName: "BindE2EEAttachments",
+			Handler:    _AttachmentService_BindE2EEAttachments_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

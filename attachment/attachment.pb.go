@@ -1895,6 +1895,327 @@ func (x *ListAttachmentLifecycleEventsResp) GetNeedsFullSnapshot() bool {
 	return false
 }
 
+// One object of the message that is being bound.
+type BindE2EEAttachment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Object reference, as it appears in `AttachmentDescriptor.objectID`.
+	ObjectID string `protobuf:"bytes,1,opt,name=objectID,proto3" json:"objectID"`
+	// The three values below are re-checked against the object record. A
+	// descriptor that disagrees with the record is refused: a message must
+	// never advertise a container version, a ciphertext length or a chunk
+	// size the stored object does not have, because a recipient parses the
+	// container with them.
+	ContainerVersion AttachmentContainerVersion `protobuf:"varint,2,opt,name=containerVersion,proto3,enum=openim.attachment.AttachmentContainerVersion" json:"containerVersion"`
+	CiphertextLength int64                      `protobuf:"varint,3,opt,name=ciphertextLength,proto3" json:"ciphertextLength"`
+	ChunkSize        uint32                     `protobuf:"varint,4,opt,name=chunkSize,proto3" json:"chunkSize"`
+	// For a derived object: the objectID of the original it was derived from.
+	//
+	// A derived object has no upload path of its own yet, so a deployment
+	// refuses a non-empty value instead of binding an object it cannot relate
+	// to its original.
+	DerivedFromObjectID string `protobuf:"bytes,5,opt,name=derivedFromObjectID,proto3" json:"derivedFromObjectID"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *BindE2EEAttachment) Reset() {
+	*x = BindE2EEAttachment{}
+	mi := &file_attachment_attachment_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BindE2EEAttachment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BindE2EEAttachment) ProtoMessage() {}
+
+func (x *BindE2EEAttachment) ProtoReflect() protoreflect.Message {
+	mi := &file_attachment_attachment_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BindE2EEAttachment.ProtoReflect.Descriptor instead.
+func (*BindE2EEAttachment) Descriptor() ([]byte, []int) {
+	return file_attachment_attachment_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *BindE2EEAttachment) GetObjectID() string {
+	if x != nil {
+		return x.ObjectID
+	}
+	return ""
+}
+
+func (x *BindE2EEAttachment) GetContainerVersion() AttachmentContainerVersion {
+	if x != nil {
+		return x.ContainerVersion
+	}
+	return AttachmentContainerVersion_ATTACHMENT_CONTAINER_VERSION_UNSPECIFIED
+}
+
+func (x *BindE2EEAttachment) GetCiphertextLength() int64 {
+	if x != nil {
+		return x.CiphertextLength
+	}
+	return 0
+}
+
+func (x *BindE2EEAttachment) GetChunkSize() uint32 {
+	if x != nil {
+		return x.ChunkSize
+	}
+	return 0
+}
+
+func (x *BindE2EEAttachment) GetDerivedFromObjectID() string {
+	if x != nil {
+		return x.DerivedFromObjectID
+	}
+	return ""
+}
+
+type BindE2EEAttachmentsReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Conversation the message belongs to, as the server computed it. It must
+	// never be a notification conversation: a notification carries no
+	// attachment.
+	ConversationID string `protobuf:"bytes,1,opt,name=conversationID,proto3" json:"conversationID"`
+	// Client generated identifier of the message that carries the references.
+	// It is what lets a device attach a reference level event to the message
+	// it already holds. It is NOT a server authoritative field and must never
+	// be used for authorization or for deduplicating a server side fact.
+	ClientMsgID string `protobuf:"bytes,2,opt,name=clientMsgID,proto3" json:"clientMsgID"`
+	// Sequence number of the message, when the message domain already knows
+	// it. Zero when the sequence number is assigned after the message is
+	// bound; a device then correlates the reference by `clientMsgID`.
+	Seq         int64                 `protobuf:"varint,3,opt,name=seq,proto3" json:"seq"`
+	Attachments []*BindE2EEAttachment `protobuf:"bytes,4,rep,name=attachments,proto3" json:"attachments"`
+	OperationID string                `protobuf:"bytes,5,opt,name=operationID,proto3" json:"operationID"`
+	// The sender of the message. It must be the caller: a binding is made by
+	// the sender of the message it describes, never on behalf of somebody else.
+	SendID string `protobuf:"bytes,6,opt,name=sendID,proto3" json:"sendID"`
+	// The peer of a SINGLE conversation. Empty for a group conversation.
+	//
+	// The two identifiers are what the server re-derives `conversationID` from,
+	// so a request that names a conversation these two users do not form is
+	// refused. A user identifier may contain the separator of a conversation
+	// identifier, so the pair can never be recovered from `conversationID`.
+	RecvID string `protobuf:"bytes,7,opt,name=recvID,proto3" json:"recvID"`
+	// The group of a GROUP conversation. Empty for a single conversation.
+	//
+	// The participants of the binding are the members the server reads for this
+	// group. A request never names them.
+	GroupID       string `protobuf:"bytes,8,opt,name=groupID,proto3" json:"groupID"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BindE2EEAttachmentsReq) Reset() {
+	*x = BindE2EEAttachmentsReq{}
+	mi := &file_attachment_attachment_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BindE2EEAttachmentsReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BindE2EEAttachmentsReq) ProtoMessage() {}
+
+func (x *BindE2EEAttachmentsReq) ProtoReflect() protoreflect.Message {
+	mi := &file_attachment_attachment_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BindE2EEAttachmentsReq.ProtoReflect.Descriptor instead.
+func (*BindE2EEAttachmentsReq) Descriptor() ([]byte, []int) {
+	return file_attachment_attachment_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *BindE2EEAttachmentsReq) GetConversationID() string {
+	if x != nil {
+		return x.ConversationID
+	}
+	return ""
+}
+
+func (x *BindE2EEAttachmentsReq) GetClientMsgID() string {
+	if x != nil {
+		return x.ClientMsgID
+	}
+	return ""
+}
+
+func (x *BindE2EEAttachmentsReq) GetSeq() int64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
+func (x *BindE2EEAttachmentsReq) GetAttachments() []*BindE2EEAttachment {
+	if x != nil {
+		return x.Attachments
+	}
+	return nil
+}
+
+func (x *BindE2EEAttachmentsReq) GetOperationID() string {
+	if x != nil {
+		return x.OperationID
+	}
+	return ""
+}
+
+func (x *BindE2EEAttachmentsReq) GetSendID() string {
+	if x != nil {
+		return x.SendID
+	}
+	return ""
+}
+
+func (x *BindE2EEAttachmentsReq) GetRecvID() string {
+	if x != nil {
+		return x.RecvID
+	}
+	return ""
+}
+
+func (x *BindE2EEAttachmentsReq) GetGroupID() string {
+	if x != nil {
+		return x.GroupID
+	}
+	return ""
+}
+
+// One object that is now bound to the message.
+//
+// It deliberately carries no reference identifier: a reference belongs to
+// one holder, and no caller of this method needs one.
+type BoundAttachment struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ObjectID string                 `protobuf:"bytes,1,opt,name=objectID,proto3" json:"objectID"`
+	// Identifier of the logical attachment, copied from the object record.
+	AttachmentID string `protobuf:"bytes,2,opt,name=attachmentID,proto3" json:"attachmentID"`
+	// End of the SERVER STORAGE lifetime of the object, in Unix milliseconds.
+	// Zero when the storage lifetime never ends.
+	StorageExpiresAt int64 `protobuf:"varint,3,opt,name=storageExpiresAt,proto3" json:"storageExpiresAt"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *BoundAttachment) Reset() {
+	*x = BoundAttachment{}
+	mi := &file_attachment_attachment_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BoundAttachment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BoundAttachment) ProtoMessage() {}
+
+func (x *BoundAttachment) ProtoReflect() protoreflect.Message {
+	mi := &file_attachment_attachment_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BoundAttachment.ProtoReflect.Descriptor instead.
+func (*BoundAttachment) Descriptor() ([]byte, []int) {
+	return file_attachment_attachment_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *BoundAttachment) GetObjectID() string {
+	if x != nil {
+		return x.ObjectID
+	}
+	return ""
+}
+
+func (x *BoundAttachment) GetAttachmentID() string {
+	if x != nil {
+		return x.AttachmentID
+	}
+	return ""
+}
+
+func (x *BoundAttachment) GetStorageExpiresAt() int64 {
+	if x != nil {
+		return x.StorageExpiresAt
+	}
+	return 0
+}
+
+type BindE2EEAttachmentsResp struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Bound         []*BoundAttachment     `protobuf:"bytes,1,rep,name=bound,proto3" json:"bound"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BindE2EEAttachmentsResp) Reset() {
+	*x = BindE2EEAttachmentsResp{}
+	mi := &file_attachment_attachment_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BindE2EEAttachmentsResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BindE2EEAttachmentsResp) ProtoMessage() {}
+
+func (x *BindE2EEAttachmentsResp) ProtoReflect() protoreflect.Message {
+	mi := &file_attachment_attachment_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BindE2EEAttachmentsResp.ProtoReflect.Descriptor instead.
+func (*BindE2EEAttachmentsResp) Descriptor() ([]byte, []int) {
+	return file_attachment_attachment_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *BindE2EEAttachmentsResp) GetBound() []*BoundAttachment {
+	if x != nil {
+		return x.Bound
+	}
+	return nil
+}
+
 var File_attachment_attachment_proto protoreflect.FileDescriptor
 
 const file_attachment_attachment_proto_rawDesc = "" +
@@ -2017,7 +2338,28 @@ const file_attachment_attachment_proto_rawDesc = "" +
 	"\x06events\x18\x01 \x03(\v2+.openim.attachment.AttachmentLifecycleEventR\x06events\x12&\n" +
 	"\x0ecurrentVersion\x18\x02 \x01(\x03R\x0ecurrentVersion\x12\x18\n" +
 	"\ahasMore\x18\x03 \x01(\bR\ahasMore\x12,\n" +
-	"\x11needsFullSnapshot\x18\x04 \x01(\bR\x11needsFullSnapshot*t\n" +
+	"\x11needsFullSnapshot\x18\x04 \x01(\bR\x11needsFullSnapshot\"\x87\x02\n" +
+	"\x12BindE2EEAttachment\x12\x1a\n" +
+	"\bobjectID\x18\x01 \x01(\tR\bobjectID\x12Y\n" +
+	"\x10containerVersion\x18\x02 \x01(\x0e2-.openim.attachment.AttachmentContainerVersionR\x10containerVersion\x12*\n" +
+	"\x10ciphertextLength\x18\x03 \x01(\x03R\x10ciphertextLength\x12\x1c\n" +
+	"\tchunkSize\x18\x04 \x01(\rR\tchunkSize\x120\n" +
+	"\x13derivedFromObjectID\x18\x05 \x01(\tR\x13derivedFromObjectID\"\xa9\x02\n" +
+	"\x16BindE2EEAttachmentsReq\x12&\n" +
+	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12 \n" +
+	"\vclientMsgID\x18\x02 \x01(\tR\vclientMsgID\x12\x10\n" +
+	"\x03seq\x18\x03 \x01(\x03R\x03seq\x12G\n" +
+	"\vattachments\x18\x04 \x03(\v2%.openim.attachment.BindE2EEAttachmentR\vattachments\x12 \n" +
+	"\voperationID\x18\x05 \x01(\tR\voperationID\x12\x16\n" +
+	"\x06sendID\x18\x06 \x01(\tR\x06sendID\x12\x16\n" +
+	"\x06recvID\x18\a \x01(\tR\x06recvID\x12\x18\n" +
+	"\agroupID\x18\b \x01(\tR\agroupID\"}\n" +
+	"\x0fBoundAttachment\x12\x1a\n" +
+	"\bobjectID\x18\x01 \x01(\tR\bobjectID\x12\"\n" +
+	"\fattachmentID\x18\x02 \x01(\tR\fattachmentID\x12*\n" +
+	"\x10storageExpiresAt\x18\x03 \x01(\x03R\x10storageExpiresAt\"S\n" +
+	"\x17BindE2EEAttachmentsResp\x128\n" +
+	"\x05bound\x18\x01 \x03(\v2\".openim.attachment.BoundAttachmentR\x05bound*t\n" +
 	"\x1aAttachmentContainerVersion\x12,\n" +
 	"(ATTACHMENT_CONTAINER_VERSION_UNSPECIFIED\x10\x00\x12(\n" +
 	"$ATTACHMENT_CONTAINER_VERSION_E2AT_V1\x10\x01*\x8b\x02\n" +
@@ -2048,14 +2390,15 @@ const file_attachment_attachment_proto_rawDesc = "" +
 	"\x18ATTACHMENT_ROLE_ORIGINAL\x10\x01\x12\x1d\n" +
 	"\x19ATTACHMENT_ROLE_THUMBNAIL\x10\x02\x12\x19\n" +
 	"\x15ATTACHMENT_ROLE_COVER\x10\x03\x12\x1c\n" +
-	"\x18ATTACHMENT_ROLE_WAVEFORM\x10\x042\xb7\x05\n" +
+	"\x18ATTACHMENT_ROLE_WAVEFORM\x10\x042\xa5\x06\n" +
 	"\x11AttachmentService\x12i\n" +
 	"\x12InitiateE2EEUpload\x12(.openim.attachment.InitiateE2EEUploadReq\x1a).openim.attachment.InitiateE2EEUploadResp\x12l\n" +
 	"\x13SignE2EEUploadParts\x12).openim.attachment.SignE2EEUploadPartsReq\x1a*.openim.attachment.SignE2EEUploadPartsResp\x12i\n" +
 	"\x12CompleteE2EEUpload\x12(.openim.attachment.CompleteE2EEUploadReq\x1a).openim.attachment.CompleteE2EEUploadResp\x12`\n" +
 	"\x0fAbortE2EEUpload\x12%.openim.attachment.AbortE2EEUploadReq\x1a&.openim.attachment.AbortE2EEUploadResp\x12o\n" +
 	"\x14GetE2EEAttachmentURL\x12*.openim.attachment.GetE2EEAttachmentURLReq\x1a+.openim.attachment.GetE2EEAttachmentURLResp\x12\x8a\x01\n" +
-	"\x1dListAttachmentLifecycleEvents\x123.openim.attachment.ListAttachmentLifecycleEventsReq\x1a4.openim.attachment.ListAttachmentLifecycleEventsRespB*Z(github.com/openimsdk/protocol/attachmentb\x06proto3"
+	"\x1dListAttachmentLifecycleEvents\x123.openim.attachment.ListAttachmentLifecycleEventsReq\x1a4.openim.attachment.ListAttachmentLifecycleEventsResp\x12l\n" +
+	"\x13BindE2EEAttachments\x12).openim.attachment.BindE2EEAttachmentsReq\x1a*.openim.attachment.BindE2EEAttachmentsRespB*Z(github.com/openimsdk/protocol/attachmentb\x06proto3"
 
 var (
 	file_attachment_attachment_proto_rawDescOnce sync.Once
@@ -2070,7 +2413,7 @@ func file_attachment_attachment_proto_rawDescGZIP() []byte {
 }
 
 var file_attachment_attachment_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_attachment_attachment_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_attachment_attachment_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_attachment_attachment_proto_goTypes = []any{
 	(AttachmentContainerVersion)(0),           // 0: openim.attachment.AttachmentContainerVersion
 	(AttachmentRemoteAvailability)(0),         // 1: openim.attachment.AttachmentRemoteAvailability
@@ -2094,6 +2437,10 @@ var file_attachment_attachment_proto_goTypes = []any{
 	(*AttachmentLifecycleEvent)(nil),          // 19: openim.attachment.AttachmentLifecycleEvent
 	(*ListAttachmentLifecycleEventsReq)(nil),  // 20: openim.attachment.ListAttachmentLifecycleEventsReq
 	(*ListAttachmentLifecycleEventsResp)(nil), // 21: openim.attachment.ListAttachmentLifecycleEventsResp
+	(*BindE2EEAttachment)(nil),                // 22: openim.attachment.BindE2EEAttachment
+	(*BindE2EEAttachmentsReq)(nil),            // 23: openim.attachment.BindE2EEAttachmentsReq
+	(*BoundAttachment)(nil),                   // 24: openim.attachment.BoundAttachment
+	(*BindE2EEAttachmentsResp)(nil),           // 25: openim.attachment.BindE2EEAttachmentsResp
 }
 var file_attachment_attachment_proto_depIdxs = []int32{
 	0,  // 0: openim.attachment.AttachmentDescriptor.containerVersion:type_name -> openim.attachment.AttachmentContainerVersion
@@ -2112,23 +2459,28 @@ var file_attachment_attachment_proto_depIdxs = []int32{
 	7,  // 13: openim.attachment.SignE2EEUploadPartsResp.parts:type_name -> openim.attachment.AttachmentSignPart
 	3,  // 14: openim.attachment.AttachmentLifecycleEvent.kind:type_name -> openim.attachment.AttachmentLifecycleEventKind
 	19, // 15: openim.attachment.ListAttachmentLifecycleEventsResp.events:type_name -> openim.attachment.AttachmentLifecycleEvent
-	9,  // 16: openim.attachment.AttachmentService.InitiateE2EEUpload:input_type -> openim.attachment.InitiateE2EEUploadReq
-	11, // 17: openim.attachment.AttachmentService.SignE2EEUploadParts:input_type -> openim.attachment.SignE2EEUploadPartsReq
-	13, // 18: openim.attachment.AttachmentService.CompleteE2EEUpload:input_type -> openim.attachment.CompleteE2EEUploadReq
-	15, // 19: openim.attachment.AttachmentService.AbortE2EEUpload:input_type -> openim.attachment.AbortE2EEUploadReq
-	17, // 20: openim.attachment.AttachmentService.GetE2EEAttachmentURL:input_type -> openim.attachment.GetE2EEAttachmentURLReq
-	20, // 21: openim.attachment.AttachmentService.ListAttachmentLifecycleEvents:input_type -> openim.attachment.ListAttachmentLifecycleEventsReq
-	10, // 22: openim.attachment.AttachmentService.InitiateE2EEUpload:output_type -> openim.attachment.InitiateE2EEUploadResp
-	12, // 23: openim.attachment.AttachmentService.SignE2EEUploadParts:output_type -> openim.attachment.SignE2EEUploadPartsResp
-	14, // 24: openim.attachment.AttachmentService.CompleteE2EEUpload:output_type -> openim.attachment.CompleteE2EEUploadResp
-	16, // 25: openim.attachment.AttachmentService.AbortE2EEUpload:output_type -> openim.attachment.AbortE2EEUploadResp
-	18, // 26: openim.attachment.AttachmentService.GetE2EEAttachmentURL:output_type -> openim.attachment.GetE2EEAttachmentURLResp
-	21, // 27: openim.attachment.AttachmentService.ListAttachmentLifecycleEvents:output_type -> openim.attachment.ListAttachmentLifecycleEventsResp
-	22, // [22:28] is the sub-list for method output_type
-	16, // [16:22] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	0,  // 16: openim.attachment.BindE2EEAttachment.containerVersion:type_name -> openim.attachment.AttachmentContainerVersion
+	22, // 17: openim.attachment.BindE2EEAttachmentsReq.attachments:type_name -> openim.attachment.BindE2EEAttachment
+	24, // 18: openim.attachment.BindE2EEAttachmentsResp.bound:type_name -> openim.attachment.BoundAttachment
+	9,  // 19: openim.attachment.AttachmentService.InitiateE2EEUpload:input_type -> openim.attachment.InitiateE2EEUploadReq
+	11, // 20: openim.attachment.AttachmentService.SignE2EEUploadParts:input_type -> openim.attachment.SignE2EEUploadPartsReq
+	13, // 21: openim.attachment.AttachmentService.CompleteE2EEUpload:input_type -> openim.attachment.CompleteE2EEUploadReq
+	15, // 22: openim.attachment.AttachmentService.AbortE2EEUpload:input_type -> openim.attachment.AbortE2EEUploadReq
+	17, // 23: openim.attachment.AttachmentService.GetE2EEAttachmentURL:input_type -> openim.attachment.GetE2EEAttachmentURLReq
+	20, // 24: openim.attachment.AttachmentService.ListAttachmentLifecycleEvents:input_type -> openim.attachment.ListAttachmentLifecycleEventsReq
+	23, // 25: openim.attachment.AttachmentService.BindE2EEAttachments:input_type -> openim.attachment.BindE2EEAttachmentsReq
+	10, // 26: openim.attachment.AttachmentService.InitiateE2EEUpload:output_type -> openim.attachment.InitiateE2EEUploadResp
+	12, // 27: openim.attachment.AttachmentService.SignE2EEUploadParts:output_type -> openim.attachment.SignE2EEUploadPartsResp
+	14, // 28: openim.attachment.AttachmentService.CompleteE2EEUpload:output_type -> openim.attachment.CompleteE2EEUploadResp
+	16, // 29: openim.attachment.AttachmentService.AbortE2EEUpload:output_type -> openim.attachment.AbortE2EEUploadResp
+	18, // 30: openim.attachment.AttachmentService.GetE2EEAttachmentURL:output_type -> openim.attachment.GetE2EEAttachmentURLResp
+	21, // 31: openim.attachment.AttachmentService.ListAttachmentLifecycleEvents:output_type -> openim.attachment.ListAttachmentLifecycleEventsResp
+	25, // 32: openim.attachment.AttachmentService.BindE2EEAttachments:output_type -> openim.attachment.BindE2EEAttachmentsResp
+	26, // [26:33] is the sub-list for method output_type
+	19, // [19:26] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_attachment_attachment_proto_init() }
@@ -2143,7 +2495,7 @@ func file_attachment_attachment_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_attachment_attachment_proto_rawDesc), len(file_attachment_attachment_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   17,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
