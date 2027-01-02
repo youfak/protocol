@@ -227,4 +227,40 @@ message ListTombstonesResp {
   string nextPageToken = 4;
   bool needsFullSnapshot = 5;
   LifecycleErrorCode errorCode = 6;
+  // The range records of the same versions. A caller must apply them together
+  // with the tombstones of their version: a cleared history is one range
+  // record, and a pull that dropped it would let the cleared messages come
+  // back.
+  repeated TombstoneRange ranges = 7;
+}
+
+// A whole cleared history recorded as one record.
+//
+// Clearing a conversation must not write one tombstone per message, so a clear
+// is one range record. It must never contain the original body or an
+// attachment secret, exactly like MessageTombstone.
+message TombstoneRange {
+  string conversationID = 1;
+  // The first hidden sequence, inclusive. It must be positive.
+  int64 fromSeq = 2;
+  // The last hidden sequence, inclusive. It is resolved by the server from its
+  // own sequence counter and is never taken from a client.
+  int64 throughSeq = 3;
+  DeleteScope scope = 4;
+  // Empty means the whole conversation.
+  repeated string visibleTo = 5;
+  DeleteReason reason = 6;
+  int64 deleteVersion = 7;
+  int64 deletedAt = 8;
+}
+
+// The read surface a device needs after a reconnect to apply the deletions it
+// has not seen yet.
+//
+// The caller identity is never taken from a request: the server resolves it
+// from the authenticated context, and a request that carries no resolvable
+// caller is refused.
+service LifecycleService {
+  // Pull the tombstones one device has not applied yet, oldest first.
+  rpc ListTombstones(ListTombstonesReq) returns (ListTombstonesResp);
 }

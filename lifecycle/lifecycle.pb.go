@@ -1357,8 +1357,13 @@ type ListTombstonesResp struct {
 	NextPageToken     string                 `protobuf:"bytes,4,opt,name=nextPageToken,proto3" json:"nextPageToken"`
 	NeedsFullSnapshot bool                   `protobuf:"varint,5,opt,name=needsFullSnapshot,proto3" json:"needsFullSnapshot"`
 	ErrorCode         LifecycleErrorCode     `protobuf:"varint,6,opt,name=errorCode,proto3,enum=openim.lifecycle.LifecycleErrorCode" json:"errorCode"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The range records of the same versions. A caller must apply them together
+	// with the tombstones of their version: a cleared history is one range
+	// record, and a pull that dropped it would let the cleared messages come
+	// back.
+	Ranges        []*TombstoneRange `protobuf:"bytes,7,rep,name=ranges,proto3" json:"ranges"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListTombstonesResp) Reset() {
@@ -1431,6 +1436,122 @@ func (x *ListTombstonesResp) GetErrorCode() LifecycleErrorCode {
 		return x.ErrorCode
 	}
 	return LifecycleErrorCode_LIFECYCLE_ERROR_CODE_UNSPECIFIED
+}
+
+func (x *ListTombstonesResp) GetRanges() []*TombstoneRange {
+	if x != nil {
+		return x.Ranges
+	}
+	return nil
+}
+
+// A whole cleared history recorded as one record.
+//
+// Clearing a conversation must not write one tombstone per message, so a clear
+// is one range record. It must never contain the original body or an
+// attachment secret, exactly like MessageTombstone.
+type TombstoneRange struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationID string                 `protobuf:"bytes,1,opt,name=conversationID,proto3" json:"conversationID"`
+	// The first hidden sequence, inclusive. It must be positive.
+	FromSeq int64 `protobuf:"varint,2,opt,name=fromSeq,proto3" json:"fromSeq"`
+	// The last hidden sequence, inclusive. It is resolved by the server from its
+	// own sequence counter and is never taken from a client.
+	ThroughSeq int64       `protobuf:"varint,3,opt,name=throughSeq,proto3" json:"throughSeq"`
+	Scope      DeleteScope `protobuf:"varint,4,opt,name=scope,proto3,enum=openim.lifecycle.DeleteScope" json:"scope"`
+	// Empty means the whole conversation.
+	VisibleTo     []string     `protobuf:"bytes,5,rep,name=visibleTo,proto3" json:"visibleTo"`
+	Reason        DeleteReason `protobuf:"varint,6,opt,name=reason,proto3,enum=openim.lifecycle.DeleteReason" json:"reason"`
+	DeleteVersion int64        `protobuf:"varint,7,opt,name=deleteVersion,proto3" json:"deleteVersion"`
+	DeletedAt     int64        `protobuf:"varint,8,opt,name=deletedAt,proto3" json:"deletedAt"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TombstoneRange) Reset() {
+	*x = TombstoneRange{}
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TombstoneRange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TombstoneRange) ProtoMessage() {}
+
+func (x *TombstoneRange) ProtoReflect() protoreflect.Message {
+	mi := &file_lifecycle_lifecycle_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TombstoneRange.ProtoReflect.Descriptor instead.
+func (*TombstoneRange) Descriptor() ([]byte, []int) {
+	return file_lifecycle_lifecycle_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *TombstoneRange) GetConversationID() string {
+	if x != nil {
+		return x.ConversationID
+	}
+	return ""
+}
+
+func (x *TombstoneRange) GetFromSeq() int64 {
+	if x != nil {
+		return x.FromSeq
+	}
+	return 0
+}
+
+func (x *TombstoneRange) GetThroughSeq() int64 {
+	if x != nil {
+		return x.ThroughSeq
+	}
+	return 0
+}
+
+func (x *TombstoneRange) GetScope() DeleteScope {
+	if x != nil {
+		return x.Scope
+	}
+	return DeleteScope_DELETE_SCOPE_UNSPECIFIED
+}
+
+func (x *TombstoneRange) GetVisibleTo() []string {
+	if x != nil {
+		return x.VisibleTo
+	}
+	return nil
+}
+
+func (x *TombstoneRange) GetReason() DeleteReason {
+	if x != nil {
+		return x.Reason
+	}
+	return DeleteReason_DELETE_REASON_UNSPECIFIED
+}
+
+func (x *TombstoneRange) GetDeleteVersion() int64 {
+	if x != nil {
+		return x.DeleteVersion
+	}
+	return 0
+}
+
+func (x *TombstoneRange) GetDeletedAt() int64 {
+	if x != nil {
+		return x.DeletedAt
+	}
+	return 0
 }
 
 var File_lifecycle_lifecycle_proto protoreflect.FileDescriptor
@@ -1526,7 +1647,7 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12.\n" +
 	"\x12sinceDeleteVersion\x18\x02 \x01(\x03R\x12sinceDeleteVersion\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12\x1c\n" +
-	"\tpageToken\x18\x04 \x01(\tR\tpageToken\"\xb0\x02\n" +
+	"\tpageToken\x18\x04 \x01(\tR\tpageToken\"\xea\x02\n" +
 	"\x12ListTombstonesResp\x12B\n" +
 	"\n" +
 	"tombstones\x18\x01 \x03(\v2\".openim.lifecycle.MessageTombstoneR\n" +
@@ -1535,7 +1656,19 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"\ahasMore\x18\x03 \x01(\bR\ahasMore\x12$\n" +
 	"\rnextPageToken\x18\x04 \x01(\tR\rnextPageToken\x12,\n" +
 	"\x11needsFullSnapshot\x18\x05 \x01(\bR\x11needsFullSnapshot\x12B\n" +
-	"\terrorCode\x18\x06 \x01(\x0e2$.openim.lifecycle.LifecycleErrorCodeR\terrorCode*u\n" +
+	"\terrorCode\x18\x06 \x01(\x0e2$.openim.lifecycle.LifecycleErrorCodeR\terrorCode\x128\n" +
+	"\x06ranges\x18\a \x03(\v2 .openim.lifecycle.TombstoneRangeR\x06ranges\"\xc1\x02\n" +
+	"\x0eTombstoneRange\x12&\n" +
+	"\x0econversationID\x18\x01 \x01(\tR\x0econversationID\x12\x18\n" +
+	"\afromSeq\x18\x02 \x01(\x03R\afromSeq\x12\x1e\n" +
+	"\n" +
+	"throughSeq\x18\x03 \x01(\x03R\n" +
+	"throughSeq\x123\n" +
+	"\x05scope\x18\x04 \x01(\x0e2\x1d.openim.lifecycle.DeleteScopeR\x05scope\x12\x1c\n" +
+	"\tvisibleTo\x18\x05 \x03(\tR\tvisibleTo\x126\n" +
+	"\x06reason\x18\x06 \x01(\x0e2\x1e.openim.lifecycle.DeleteReasonR\x06reason\x12$\n" +
+	"\rdeleteVersion\x18\a \x01(\x03R\rdeleteVersion\x12\x1c\n" +
+	"\tdeletedAt\x18\b \x01(\x03R\tdeletedAt*u\n" +
 	"\x0fExpirationBasis\x12 \n" +
 	"\x1cEXPIRATION_BASIS_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bEXPIRATION_BASIS_AFTER_SEND\x10\x01\x12\x1f\n" +
@@ -1564,7 +1697,9 @@ const file_lifecycle_lifecycle_proto_rawDesc = "" +
 	"\x1eLIFECYCLE_ERROR_CODE_NOT_FOUND\x10\x04\x12(\n" +
 	"$LIFECYCLE_ERROR_CODE_BATCH_TOO_LARGE\x10\x05\x12*\n" +
 	"&LIFECYCLE_ERROR_CODE_SCOPE_NOT_ALLOWED\x10\x06\x12+\n" +
-	"'LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT\x10\aB)Z'github.com/openimsdk/protocol/lifecycleb\x06proto3"
+	"'LIFECYCLE_ERROR_CODE_OPERATION_CONFLICT\x10\a2o\n" +
+	"\x10LifecycleService\x12[\n" +
+	"\x0eListTombstones\x12#.openim.lifecycle.ListTombstonesReq\x1a$.openim.lifecycle.ListTombstonesRespB)Z'github.com/openimsdk/protocol/lifecycleb\x06proto3"
 
 var (
 	file_lifecycle_lifecycle_proto_rawDescOnce sync.Once
@@ -1579,7 +1714,7 @@ func file_lifecycle_lifecycle_proto_rawDescGZIP() []byte {
 }
 
 var file_lifecycle_lifecycle_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_lifecycle_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_lifecycle_lifecycle_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_lifecycle_lifecycle_proto_goTypes = []any{
 	(ExpirationBasis)(0),                // 0: openim.lifecycle.ExpirationBasis
 	(LifecycleMode)(0),                  // 1: openim.lifecycle.LifecycleMode
@@ -1600,6 +1735,7 @@ var file_lifecycle_lifecycle_proto_goTypes = []any{
 	(*GetLifecyclePolicyResp)(nil),      // 16: openim.lifecycle.GetLifecyclePolicyResp
 	(*ListTombstonesReq)(nil),           // 17: openim.lifecycle.ListTombstonesReq
 	(*ListTombstonesResp)(nil),          // 18: openim.lifecycle.ListTombstonesResp
+	(*TombstoneRange)(nil),              // 19: openim.lifecycle.TombstoneRange
 }
 var file_lifecycle_lifecycle_proto_depIdxs = []int32{
 	0,  // 0: openim.lifecycle.ConversationLifecyclePolicy.basis:type_name -> openim.lifecycle.ExpirationBasis
@@ -1618,11 +1754,16 @@ var file_lifecycle_lifecycle_proto_depIdxs = []int32{
 	4,  // 13: openim.lifecycle.GetLifecyclePolicyResp.errorCode:type_name -> openim.lifecycle.LifecycleErrorCode
 	13, // 14: openim.lifecycle.ListTombstonesResp.tombstones:type_name -> openim.lifecycle.MessageTombstone
 	4,  // 15: openim.lifecycle.ListTombstonesResp.errorCode:type_name -> openim.lifecycle.LifecycleErrorCode
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	19, // 16: openim.lifecycle.ListTombstonesResp.ranges:type_name -> openim.lifecycle.TombstoneRange
+	2,  // 17: openim.lifecycle.TombstoneRange.scope:type_name -> openim.lifecycle.DeleteScope
+	3,  // 18: openim.lifecycle.TombstoneRange.reason:type_name -> openim.lifecycle.DeleteReason
+	17, // 19: openim.lifecycle.LifecycleService.ListTombstones:input_type -> openim.lifecycle.ListTombstonesReq
+	18, // 20: openim.lifecycle.LifecycleService.ListTombstones:output_type -> openim.lifecycle.ListTombstonesResp
+	20, // [20:21] is the sub-list for method output_type
+	19, // [19:20] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_lifecycle_lifecycle_proto_init() }
@@ -1636,9 +1777,9 @@ func file_lifecycle_lifecycle_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_lifecycle_lifecycle_proto_rawDesc), len(file_lifecycle_lifecycle_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
 		GoTypes:           file_lifecycle_lifecycle_proto_goTypes,
 		DependencyIndexes: file_lifecycle_lifecycle_proto_depIdxs,

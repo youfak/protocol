@@ -348,3 +348,98 @@ func TestThePolicyAndTheExpirationCarryNoBodyOrSecret(t *testing.T) {
 	check("MessageExpiration", (&MessageExpiration{}).ProtoReflect().Descriptor().Fields())
 	check("LifecycleSyncCursor", (&LifecycleSyncCursor{}).ProtoReflect().Descriptor().Fields())
 }
+
+// TestTombstoneRangeCarriesNoBody pins the record a cleared history is written
+// as. It must stay metadata: adding a field that carries the original body or
+// an attachment secret has to fail loudly here.
+func TestTombstoneRangeCarriesNoBody(t *testing.T) {
+	want := &TombstoneRange{
+		ConversationID: "sg_1",
+		FromSeq:        1,
+		ThroughSeq:     42,
+		Scope:          DeleteScope_DELETE_SCOPE_FOR_ME,
+		VisibleTo:      []string{"u_1"},
+		Reason:         DeleteReason_DELETE_REASON_CLEARED,
+		DeleteVersion:  7,
+		DeletedAt:      1710774468519,
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got TombstoneRange
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the range:\nwant %v\n got %v", want, &got)
+	}
+	fields := got.ProtoReflect().Descriptor().Fields()
+	for i := 0; i < fields.Len(); i++ {
+		name := string(fields.Get(i).Name())
+		switch name {
+		case "conversationID", "fromSeq", "throughSeq", "scope", "visibleTo",
+			"reason", "deleteVersion", "deletedAt":
+		default:
+			t.Fatalf("a range tombstone gained an unexpected field %q; it must never carry a body or an attachment secret", name)
+		}
+	}
+}
+
+// TestTheTombstonePullCarriesTheRangesOfTheSameVersions pins that a device
+// receives the range records together with the enumerated ones: a cleared
+// history is one range record, and a pull that dropped it would let the
+// cleared messages come back.
+func TestTheTombstonePullCarriesTheRangesOfTheSameVersions(t *testing.T) {
+	want := &ListTombstonesResp{
+		Tombstones: []*MessageTombstone{
+			{ConversationID: "sg_1", Seq: 3, DeleteVersion: 4},
+		},
+		Ranges: []*TombstoneRange{
+			{ConversationID: "sg_1", FromSeq: 1, ThroughSeq: 2, DeleteVersion: 4},
+		},
+		DeleteVersion: 4,
+		HasMore:       true,
+		NextPageToken: "4",
+	}
+	raw, err := proto.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got ListTombstonesResp
+	if err := proto.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !proto.Equal(want, &got) {
+		t.Fatalf("round trip changed the response:\nwant %v\n got %v", want, &got)
+	}
+	field := got.ProtoReflect().Descriptor().Fields().ByName("ranges")
+	if field == nil {
+		t.Fatal("the pull response carries no range records")
+	}
+	if field.Number() != 7 {
+		t.Fatalf("ranges has field number %d, want 7", field.Number())
+	}
+	if len(got.Ranges) != 1 || got.Ranges[0].ThroughSeq != 2 {
+		t.Fatal("the range records did not survive the wire")
+	}
+}
+
+// TestTheLifecycleServiceExposesTheTombstonePull pins the entry point a device
+// calls after a reconnect. Without it the deletion stream cannot be pulled.
+func TestTheLifecycleServiceExposesTheTombstonePull(t *testing.T) {
+	service := File_lifecycle_lifecycle_proto.Services().ByName("LifecycleService")
+	if service == nil {
+		t.Fatal("the lifecycle module exposes no service")
+	}
+	method := service.Methods().ByName("ListTombstones")
+	if method == nil {
+		t.Fatal("the lifecycle service does not expose the tombstone pull")
+	}
+	if got := string(method.Input().FullName()); got != "openim.lifecycle.ListTombstonesReq" {
+		t.Fatalf("input type = %q", got)
+	}
+	if got := string(method.Output().FullName()); got != "openim.lifecycle.ListTombstonesResp" {
+		t.Fatalf("output type = %q", got)
+	}
+}
