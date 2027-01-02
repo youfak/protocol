@@ -432,19 +432,83 @@ func TestDeviceTrustRecordFieldNumbersAreStable(t *testing.T) {
 
 func TestDeviceRevocationNoticeFieldNumbersAreStable(t *testing.T) {
 	assertFieldNumbers(t, &DeviceRevocationNotice{}, map[string]int32{
-		"userID":                1,
-		"deviceID":              2,
-		"revokedAt":             3,
-		"reason":                4,
-		"trustVersion":          5,
-		"revokeAllOtherDevices": 6,
-		"revokesTrust":          7,
-		"directoryVersion":      8,
-		"revokedByDeviceID":     9,
-		"revocationSignature":   10,
-		"signatureAlgorithm":    11,
-		"signatureInputVersion": 12,
+		"userID":                   1,
+		"deviceID":                 2,
+		"revokedAt":                3,
+		"reason":                   4,
+		"trustVersion":             5,
+		"revokeAllOtherDevices":    6,
+		"revokesTrust":             7,
+		"directoryVersion":         8,
+		"revokedByDeviceID":        9,
+		"revocationSignature":      10,
+		"signatureAlgorithm":       11,
+		"signatureInputVersion":    12,
+		"tenantID":                 13,
+		"operationID":              14,
+		"issuedAt":                 15,
+		"expiresAt":                16,
+		"expectedDirectoryVersion": 17,
+		"authorizingKeyVersion":    18,
+		"revokedDeviceID":          19,
 	})
+}
+
+func TestRevokeDeviceRespFieldNumbersAreStable(t *testing.T) {
+	assertFieldNumbers(t, &RevokeDeviceResp{}, map[string]int32{
+		"notice":  1,
+		"notices": 2,
+	})
+}
+
+func TestListDeviceRevocationsReqFieldNumbersAreStable(t *testing.T) {
+	assertFieldNumbers(t, &ListDeviceRevocationsReq{}, map[string]int32{
+		"userID":                1,
+		"sinceDirectoryVersion": 2,
+		"limit":                 3,
+	})
+}
+
+func TestListDeviceRevocationsRespFieldNumbersAreStable(t *testing.T) {
+	assertFieldNumbers(t, &ListDeviceRevocationsResp{}, map[string]int32{
+		"notices":          1,
+		"directoryVersion": 2,
+		"hasMore":          3,
+		"checkpoint":       4,
+	})
+}
+
+// TestRevocationNoticeCarriesTheWholeSignedInput pins that a notice can be
+// verified on its own: every element of the device.revoke signing input
+// (docs/protocol/device-signature-inputs.md section 4.3) must be present, so a
+// third party rebuilds the signed bytes without asking the server for the
+// header it is verifying against.
+func TestRevocationNoticeCarriesTheWholeSignedInput(t *testing.T) {
+	fields := (&DeviceRevocationNotice{}).ProtoReflect().Descriptor().Fields()
+	for _, name := range []string{
+		// header
+		"tenantID", "userID", "operationID", "issuedAt", "expiresAt",
+		// tail
+		"revokedByDeviceID", "deviceID", "expectedDirectoryVersion",
+		"revokesTrust", "revokeAllOtherDevices", "reason",
+		// the signature itself, its algorithm and its input version
+		"revocationSignature", "signatureAlgorithm", "signatureInputVersion",
+		// which key of the revoking device produced it
+		"authorizingKeyVersion",
+	} {
+		if fields.ByName(protoreflect.Name(name)) == nil {
+			t.Fatalf("the notice must carry %q so that it can be verified independently", name)
+		}
+	}
+}
+
+// TestRevocationNoticeNamesTheDeviceItAppliesTo pins the applicability field:
+// without it a notice of a revoke-all operation could not say which device it
+// covers, and a reader would have to trust the server for that.
+func TestRevocationNoticeNamesTheDeviceItAppliesTo(t *testing.T) {
+	if (&DeviceRevocationNotice{}).ProtoReflect().Descriptor().Fields().ByName("revokedDeviceID") == nil {
+		t.Fatal("a notice must name the device it applies to")
+	}
 }
 
 func TestRevokeDeviceReqFieldNumbersAreStable(t *testing.T) {
@@ -581,8 +645,9 @@ func TestRotateDeviceKeysRoundTrip(t *testing.T) {
 // verified for consistency and rollback, not just for content.
 func TestDirectoryResponsesCarryACheckpoint(t *testing.T) {
 	for name, msg := range map[string]proto.Message{
-		"ListDevicesResp":         &ListDevicesResp{},
-		"GetDirectoryEntriesResp": &GetDirectoryEntriesResp{},
+		"ListDevicesResp":            &ListDevicesResp{},
+		"GetDirectoryEntriesResp":    &GetDirectoryEntriesResp{},
+		"ListDeviceRevocationsResp":  &ListDeviceRevocationsResp{},
 	} {
 		if msg.ProtoReflect().Descriptor().Fields().ByName("checkpoint") == nil {
 			t.Fatalf("%s must carry a checkpoint", name)

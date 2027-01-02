@@ -26,6 +26,7 @@ const (
 	DeviceService_ListDevices_FullMethodName            = "/openim.device.DeviceService/ListDevices"
 	DeviceService_PublishDirectoryEntry_FullMethodName  = "/openim.device.DeviceService/PublishDirectoryEntry"
 	DeviceService_GetDirectoryEntries_FullMethodName    = "/openim.device.DeviceService/GetDirectoryEntries"
+	DeviceService_ListDeviceRevocations_FullMethodName  = "/openim.device.DeviceService/ListDeviceRevocations"
 	DeviceService_UploadKeyPackages_FullMethodName      = "/openim.device.DeviceService/UploadKeyPackages"
 	DeviceService_FetchKeyPackage_FullMethodName        = "/openim.device.DeviceService/FetchKeyPackage"
 	DeviceService_RotateDeviceKeys_FullMethodName       = "/openim.device.DeviceService/RotateDeviceKeys"
@@ -50,6 +51,10 @@ type DeviceServiceClient interface {
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesResp, error)
 	PublishDirectoryEntry(ctx context.Context, in *PublishDirectoryEntryReq, opts ...grpc.CallOption) (*PublishDirectoryEntryResp, error)
 	GetDirectoryEntries(ctx context.Context, in *GetDirectoryEntriesReq, opts ...grpc.CallOption) (*GetDirectoryEntriesResp, error)
+	// Returns the signed revocation evidence of an account. The evidence is
+	// append-only, and a page never splits one directory version, so a caller
+	// can advance its cursor to the last version it received.
+	ListDeviceRevocations(ctx context.Context, in *ListDeviceRevocationsReq, opts ...grpc.CallOption) (*ListDeviceRevocationsResp, error)
 	UploadKeyPackages(ctx context.Context, in *UploadKeyPackagesReq, opts ...grpc.CallOption) (*UploadKeyPackagesResp, error)
 	// Consumes one key package atomically.
 	FetchKeyPackage(ctx context.Context, in *FetchKeyPackageReq, opts ...grpc.CallOption) (*FetchKeyPackageResp, error)
@@ -139,6 +144,16 @@ func (c *deviceServiceClient) GetDirectoryEntries(ctx context.Context, in *GetDi
 	return out, nil
 }
 
+func (c *deviceServiceClient) ListDeviceRevocations(ctx context.Context, in *ListDeviceRevocationsReq, opts ...grpc.CallOption) (*ListDeviceRevocationsResp, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDeviceRevocationsResp)
+	err := c.cc.Invoke(ctx, DeviceService_ListDeviceRevocations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *deviceServiceClient) UploadKeyPackages(ctx context.Context, in *UploadKeyPackagesReq, opts ...grpc.CallOption) (*UploadKeyPackagesResp, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UploadKeyPackagesResp)
@@ -215,6 +230,10 @@ type DeviceServiceServer interface {
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesResp, error)
 	PublishDirectoryEntry(context.Context, *PublishDirectoryEntryReq) (*PublishDirectoryEntryResp, error)
 	GetDirectoryEntries(context.Context, *GetDirectoryEntriesReq) (*GetDirectoryEntriesResp, error)
+	// Returns the signed revocation evidence of an account. The evidence is
+	// append-only, and a page never splits one directory version, so a caller
+	// can advance its cursor to the last version it received.
+	ListDeviceRevocations(context.Context, *ListDeviceRevocationsReq) (*ListDeviceRevocationsResp, error)
 	UploadKeyPackages(context.Context, *UploadKeyPackagesReq) (*UploadKeyPackagesResp, error)
 	// Consumes one key package atomically.
 	FetchKeyPackage(context.Context, *FetchKeyPackageReq) (*FetchKeyPackageResp, error)
@@ -254,6 +273,9 @@ func (UnimplementedDeviceServiceServer) PublishDirectoryEntry(context.Context, *
 }
 func (UnimplementedDeviceServiceServer) GetDirectoryEntries(context.Context, *GetDirectoryEntriesReq) (*GetDirectoryEntriesResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDirectoryEntries not implemented")
+}
+func (UnimplementedDeviceServiceServer) ListDeviceRevocations(context.Context, *ListDeviceRevocationsReq) (*ListDeviceRevocationsResp, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDeviceRevocations not implemented")
 }
 func (UnimplementedDeviceServiceServer) UploadKeyPackages(context.Context, *UploadKeyPackagesReq) (*UploadKeyPackagesResp, error) {
 	return nil, status.Error(codes.Unimplemented, "method UploadKeyPackages not implemented")
@@ -420,6 +442,24 @@ func _DeviceService_GetDirectoryEntries_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DeviceService_ListDeviceRevocations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDeviceRevocationsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DeviceServiceServer).ListDeviceRevocations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DeviceService_ListDeviceRevocations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DeviceServiceServer).ListDeviceRevocations(ctx, req.(*ListDeviceRevocationsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _DeviceService_UploadKeyPackages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(UploadKeyPackagesReq)
 	if err := dec(in); err != nil {
@@ -562,6 +602,10 @@ var DeviceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDirectoryEntries",
 			Handler:    _DeviceService_GetDirectoryEntries_Handler,
+		},
+		{
+			MethodName: "ListDeviceRevocations",
+			Handler:    _DeviceService_ListDeviceRevocations_Handler,
 		},
 		{
 			MethodName: "UploadKeyPackages",

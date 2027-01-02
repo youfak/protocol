@@ -327,6 +327,42 @@ message DeviceRevocationNotice {
   bytes revocationSignature = 10;
   SignatureAlgorithm signatureAlgorithm = 11;
   string signatureInputVersion = 12;
+
+  // ---- Independently verifiable evidence ----
+  //
+  // The fields below carry everything a third party needs to rebuild the
+  // signed bytes of the revocation (docs/protocol/device-signature-inputs.md
+  // section 4.3) and to verify them against the signing key of the revoking
+  // device. Without them a notice proves nothing on its own, because a reader
+  // would have to take the signed header from the server it is verifying
+  // against.
+  //
+  // The signed input is rebuilt from the header (tenantID, userID,
+  // operationID, issuedAt, expiresAt) and the tail (revokedByDeviceID,
+  // deviceID, expectedDirectoryVersion, revokesTrust, revokeAllOtherDevices,
+  // reason).
+  string tenantID = 13;
+  string operationID = 14;
+  int64 issuedAt = 15;
+  int64 expiresAt = 16;
+  int64 expectedDirectoryVersion = 17;
+  // Key version of the signing key of revokedByDeviceID that produced
+  // revocationSignature, so a verifier selects the right key of a device whose
+  // key material was rotated.
+  int64 authorizingKeyVersion = 18;
+  // The device this notice applies to.
+  //
+  // For a single-device revocation it equals deviceID. When
+  // revokeAllOtherDevices is set, deviceID keeps the target that is inside the
+  // signed bytes while this field names each device that was actually revoked,
+  // so one operation produces one notice per affected device.
+  //
+  // A verifier must apply the applicability rule itself and never trust the
+  // server for it: with revokeAllOtherDevices unset the notice is evidence for
+  // deviceID only and revokedDeviceID must equal deviceID; with it set, the
+  // notice is evidence for every device of the account except
+  // revokedByDeviceID, and revokedDeviceID must not equal revokedByDeviceID.
+  string revokedDeviceID = 19;
 }
 
 // Per-account device policy (section 35).
@@ -504,6 +540,10 @@ message AuthorizeDeviceResp {
 
 message RevokeDeviceReq {
   string deviceID = 1;
+  // Free text shown in the device centre. It is part of the signed bytes and
+  // is handed to every caller that reads the revocation evidence, so it must
+  // stay short and free of sensitive detail; the server refuses a reason
+  // longer than 512 bytes.
   string reason = 2;
   bool revokeAllOtherDevices = 3;
   string operationID = 4;
@@ -529,7 +569,15 @@ message RevokeDeviceReq {
 }
 
 message RevokeDeviceResp {
+  // The notice of the operation as a whole. It is always present and keeps
+  // deviceID, the value that is inside the signed bytes; on its own it does
+  // not prove that any particular device changed. `notices` is the
+  // authoritative per-device evidence.
   DeviceRevocationNotice notice = 1;
+  // One notice per device whose state this operation actually changed, in
+  // ascending deviceID order. It is empty when every target was already in a
+  // terminal state: an operation that changed nothing proves nothing.
+  repeated DeviceRevocationNotice notices = 2;
 }
 
 message GetDeviceReq {
@@ -578,6 +626,34 @@ message GetDirectoryEntriesResp {
   repeated PublicKeyDirectoryEntry entries = 1;
   int64 directoryVersion = 2;
   bool hasMore = 3;
+  DirectoryCheckpoint checkpoint = 4;
+}
+
+// The signed revocation evidence of an account.
+//
+// A notice is only a trigger signal. A client must verify the signature of the
+// revoking device before it removes anything, and it must never remove a
+// device because the server said so or because the device left the directory.
+message ListDeviceRevocationsReq {
+  // The account whose evidence is read. Unlike the device and trust surfaces,
+  // this one is readable by any authenticated caller: a peer needs the
+  // evidence to decide whether a device of another account may still take
+  // part in a conversation.
+  string userID = 1;
+  // Only evidence recorded at a directory version strictly greater than this
+  // value is returned, so a caller catches up without re-reading everything.
+  int64 sinceDirectoryVersion = 2;
+  int32 limit = 3;
+}
+
+message ListDeviceRevocationsResp {
+  repeated DeviceRevocationNotice notices = 1;
+  // Directory version of the account at the moment this page was read. A
+  // caller that sees a higher version than the one it holds must reconcile.
+  int64 directoryVersion = 2;
+  bool hasMore = 3;
+  // Signed by the independent server directory signing key. It proves
+  // consistency and detects a rollback; it never grants trust in a device.
   DirectoryCheckpoint checkpoint = 4;
 }
 
@@ -640,6 +716,10 @@ service DeviceService {
   rpc ListDevices(ListDevicesReq) returns (ListDevicesResp);
   rpc PublishDirectoryEntry(PublishDirectoryEntryReq) returns (PublishDirectoryEntryResp);
   rpc GetDirectoryEntries(GetDirectoryEntriesReq) returns (GetDirectoryEntriesResp);
+  // Returns the signed revocation evidence of an account. The evidence is
+  // append-only, and a page never splits one directory version, so a caller
+  // can advance its cursor to the last version it received.
+  rpc ListDeviceRevocations(ListDeviceRevocationsReq) returns (ListDeviceRevocationsResp);
   rpc UploadKeyPackages(UploadKeyPackagesReq) returns (UploadKeyPackagesResp);
   // Consumes one key package atomically.
   rpc FetchKeyPackage(FetchKeyPackageReq) returns (FetchKeyPackageResp);

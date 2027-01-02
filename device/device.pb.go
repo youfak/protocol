@@ -1523,8 +1523,43 @@ type DeviceRevocationNotice struct {
 	RevocationSignature   []byte             `protobuf:"bytes,10,opt,name=revocationSignature,proto3" json:"revocationSignature"`
 	SignatureAlgorithm    SignatureAlgorithm `protobuf:"varint,11,opt,name=signatureAlgorithm,proto3,enum=openim.device.SignatureAlgorithm" json:"signatureAlgorithm"`
 	SignatureInputVersion string             `protobuf:"bytes,12,opt,name=signatureInputVersion,proto3" json:"signatureInputVersion"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// ---- Independently verifiable evidence ----
+	//
+	// The fields below carry everything a third party needs to rebuild the
+	// signed bytes of the revocation (docs/protocol/device-signature-inputs.md
+	// section 4.3) and to verify them against the signing key of the revoking
+	// device. Without them a notice proves nothing on its own, because a reader
+	// would have to take the signed header from the server it is verifying
+	// against.
+	//
+	// The signed input is rebuilt from the header (tenantID, userID,
+	// operationID, issuedAt, expiresAt) and the tail (revokedByDeviceID,
+	// deviceID, expectedDirectoryVersion, revokesTrust, revokeAllOtherDevices,
+	// reason).
+	TenantID                 string `protobuf:"bytes,13,opt,name=tenantID,proto3" json:"tenantID"`
+	OperationID              string `protobuf:"bytes,14,opt,name=operationID,proto3" json:"operationID"`
+	IssuedAt                 int64  `protobuf:"varint,15,opt,name=issuedAt,proto3" json:"issuedAt"`
+	ExpiresAt                int64  `protobuf:"varint,16,opt,name=expiresAt,proto3" json:"expiresAt"`
+	ExpectedDirectoryVersion int64  `protobuf:"varint,17,opt,name=expectedDirectoryVersion,proto3" json:"expectedDirectoryVersion"`
+	// Key version of the signing key of revokedByDeviceID that produced
+	// revocationSignature, so a verifier selects the right key of a device whose
+	// key material was rotated.
+	AuthorizingKeyVersion int64 `protobuf:"varint,18,opt,name=authorizingKeyVersion,proto3" json:"authorizingKeyVersion"`
+	// The device this notice applies to.
+	//
+	// For a single-device revocation it equals deviceID. When
+	// revokeAllOtherDevices is set, deviceID keeps the target that is inside the
+	// signed bytes while this field names each device that was actually revoked,
+	// so one operation produces one notice per affected device.
+	//
+	// A verifier must apply the applicability rule itself and never trust the
+	// server for it: with revokeAllOtherDevices unset the notice is evidence for
+	// deviceID only and revokedDeviceID must equal deviceID; with it set, the
+	// notice is evidence for every device of the account except
+	// revokedByDeviceID, and revokedDeviceID must not equal revokedByDeviceID.
+	RevokedDeviceID string `protobuf:"bytes,19,opt,name=revokedDeviceID,proto3" json:"revokedDeviceID"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DeviceRevocationNotice) Reset() {
@@ -1637,6 +1672,55 @@ func (x *DeviceRevocationNotice) GetSignatureAlgorithm() SignatureAlgorithm {
 func (x *DeviceRevocationNotice) GetSignatureInputVersion() string {
 	if x != nil {
 		return x.SignatureInputVersion
+	}
+	return ""
+}
+
+func (x *DeviceRevocationNotice) GetTenantID() string {
+	if x != nil {
+		return x.TenantID
+	}
+	return ""
+}
+
+func (x *DeviceRevocationNotice) GetOperationID() string {
+	if x != nil {
+		return x.OperationID
+	}
+	return ""
+}
+
+func (x *DeviceRevocationNotice) GetIssuedAt() int64 {
+	if x != nil {
+		return x.IssuedAt
+	}
+	return 0
+}
+
+func (x *DeviceRevocationNotice) GetExpiresAt() int64 {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return 0
+}
+
+func (x *DeviceRevocationNotice) GetExpectedDirectoryVersion() int64 {
+	if x != nil {
+		return x.ExpectedDirectoryVersion
+	}
+	return 0
+}
+
+func (x *DeviceRevocationNotice) GetAuthorizingKeyVersion() int64 {
+	if x != nil {
+		return x.AuthorizingKeyVersion
+	}
+	return 0
+}
+
+func (x *DeviceRevocationNotice) GetRevokedDeviceID() string {
+	if x != nil {
+		return x.RevokedDeviceID
 	}
 	return ""
 }
@@ -2818,11 +2902,15 @@ func (x *AuthorizeDeviceResp) GetResult() *DeviceAuthorizationResp {
 }
 
 type RevokeDeviceReq struct {
-	state                 protoimpl.MessageState `protogen:"open.v1"`
-	DeviceID              string                 `protobuf:"bytes,1,opt,name=deviceID,proto3" json:"deviceID"`
-	Reason                string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason"`
-	RevokeAllOtherDevices bool                   `protobuf:"varint,3,opt,name=revokeAllOtherDevices,proto3" json:"revokeAllOtherDevices"`
-	OperationID           string                 `protobuf:"bytes,4,opt,name=operationID,proto3" json:"operationID"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DeviceID string                 `protobuf:"bytes,1,opt,name=deviceID,proto3" json:"deviceID"`
+	// Free text shown in the device centre. It is part of the signed bytes and
+	// is handed to every caller that reads the revocation evidence, so it must
+	// stay short and free of sensitive detail; the server refuses a reason
+	// longer than 512 bytes.
+	Reason                string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason"`
+	RevokeAllOtherDevices bool   `protobuf:"varint,3,opt,name=revokeAllOtherDevices,proto3" json:"revokeAllOtherDevices"`
+	OperationID           string `protobuf:"bytes,4,opt,name=operationID,proto3" json:"operationID"`
 	// Signature by the revoking device over the canonical CBOR signing input of
 	// a revocation. The caller is identified by the authenticated context, but
 	// the revocation itself must be signed by a device that may revoke.
@@ -2961,8 +3049,16 @@ func (x *RevokeDeviceReq) GetAuthorizingDeviceID() string {
 }
 
 type RevokeDeviceResp struct {
-	state         protoimpl.MessageState  `protogen:"open.v1"`
-	Notice        *DeviceRevocationNotice `protobuf:"bytes,1,opt,name=notice,proto3" json:"notice"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The notice of the operation as a whole. It is always present and keeps
+	// deviceID, the value that is inside the signed bytes; on its own it does
+	// not prove that any particular device changed. `notices` is the
+	// authoritative per-device evidence.
+	Notice *DeviceRevocationNotice `protobuf:"bytes,1,opt,name=notice,proto3" json:"notice"`
+	// One notice per device whose state this operation actually changed, in
+	// ascending deviceID order. It is empty when every target was already in a
+	// terminal state: an operation that changed nothing proves nothing.
+	Notices       []*DeviceRevocationNotice `protobuf:"bytes,2,rep,name=notices,proto3" json:"notices"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3000,6 +3096,13 @@ func (*RevokeDeviceResp) Descriptor() ([]byte, []int) {
 func (x *RevokeDeviceResp) GetNotice() *DeviceRevocationNotice {
 	if x != nil {
 		return x.Notice
+	}
+	return nil
+}
+
+func (x *RevokeDeviceResp) GetNotices() []*DeviceRevocationNotice {
+	if x != nil {
+		return x.Notices
 	}
 	return nil
 }
@@ -3457,6 +3560,149 @@ func (x *GetDirectoryEntriesResp) GetCheckpoint() *DirectoryCheckpoint {
 	return nil
 }
 
+// The signed revocation evidence of an account.
+//
+// A notice is only a trigger signal. A client must verify the signature of the
+// revoking device before it removes anything, and it must never remove a
+// device because the server said so or because the device left the directory.
+type ListDeviceRevocationsReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The account whose evidence is read. Unlike the device and trust surfaces,
+	// this one is readable by any authenticated caller: a peer needs the
+	// evidence to decide whether a device of another account may still take
+	// part in a conversation.
+	UserID string `protobuf:"bytes,1,opt,name=userID,proto3" json:"userID"`
+	// Only evidence recorded at a directory version strictly greater than this
+	// value is returned, so a caller catches up without re-reading everything.
+	SinceDirectoryVersion int64 `protobuf:"varint,2,opt,name=sinceDirectoryVersion,proto3" json:"sinceDirectoryVersion"`
+	Limit                 int32 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *ListDeviceRevocationsReq) Reset() {
+	*x = ListDeviceRevocationsReq{}
+	mi := &file_device_device_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeviceRevocationsReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeviceRevocationsReq) ProtoMessage() {}
+
+func (x *ListDeviceRevocationsReq) ProtoReflect() protoreflect.Message {
+	mi := &file_device_device_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeviceRevocationsReq.ProtoReflect.Descriptor instead.
+func (*ListDeviceRevocationsReq) Descriptor() ([]byte, []int) {
+	return file_device_device_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *ListDeviceRevocationsReq) GetUserID() string {
+	if x != nil {
+		return x.UserID
+	}
+	return ""
+}
+
+func (x *ListDeviceRevocationsReq) GetSinceDirectoryVersion() int64 {
+	if x != nil {
+		return x.SinceDirectoryVersion
+	}
+	return 0
+}
+
+func (x *ListDeviceRevocationsReq) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type ListDeviceRevocationsResp struct {
+	state   protoimpl.MessageState    `protogen:"open.v1"`
+	Notices []*DeviceRevocationNotice `protobuf:"bytes,1,rep,name=notices,proto3" json:"notices"`
+	// Directory version of the account at the moment this page was read. A
+	// caller that sees a higher version than the one it holds must reconcile.
+	DirectoryVersion int64 `protobuf:"varint,2,opt,name=directoryVersion,proto3" json:"directoryVersion"`
+	HasMore          bool  `protobuf:"varint,3,opt,name=hasMore,proto3" json:"hasMore"`
+	// Signed by the independent server directory signing key. It proves
+	// consistency and detects a rollback; it never grants trust in a device.
+	Checkpoint    *DirectoryCheckpoint `protobuf:"bytes,4,opt,name=checkpoint,proto3" json:"checkpoint"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDeviceRevocationsResp) Reset() {
+	*x = ListDeviceRevocationsResp{}
+	mi := &file_device_device_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeviceRevocationsResp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeviceRevocationsResp) ProtoMessage() {}
+
+func (x *ListDeviceRevocationsResp) ProtoReflect() protoreflect.Message {
+	mi := &file_device_device_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeviceRevocationsResp.ProtoReflect.Descriptor instead.
+func (*ListDeviceRevocationsResp) Descriptor() ([]byte, []int) {
+	return file_device_device_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *ListDeviceRevocationsResp) GetNotices() []*DeviceRevocationNotice {
+	if x != nil {
+		return x.Notices
+	}
+	return nil
+}
+
+func (x *ListDeviceRevocationsResp) GetDirectoryVersion() int64 {
+	if x != nil {
+		return x.DirectoryVersion
+	}
+	return 0
+}
+
+func (x *ListDeviceRevocationsResp) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
+func (x *ListDeviceRevocationsResp) GetCheckpoint() *DirectoryCheckpoint {
+	if x != nil {
+		return x.Checkpoint
+	}
+	return nil
+}
+
 type UploadKeyPackagesReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	DeviceID      string                 `protobuf:"bytes,1,opt,name=deviceID,proto3" json:"deviceID"`
@@ -3468,7 +3714,7 @@ type UploadKeyPackagesReq struct {
 
 func (x *UploadKeyPackagesReq) Reset() {
 	*x = UploadKeyPackagesReq{}
-	mi := &file_device_device_proto_msgTypes[35]
+	mi := &file_device_device_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3480,7 +3726,7 @@ func (x *UploadKeyPackagesReq) String() string {
 func (*UploadKeyPackagesReq) ProtoMessage() {}
 
 func (x *UploadKeyPackagesReq) ProtoReflect() protoreflect.Message {
-	mi := &file_device_device_proto_msgTypes[35]
+	mi := &file_device_device_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3493,7 +3739,7 @@ func (x *UploadKeyPackagesReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadKeyPackagesReq.ProtoReflect.Descriptor instead.
 func (*UploadKeyPackagesReq) Descriptor() ([]byte, []int) {
-	return file_device_device_proto_rawDescGZIP(), []int{35}
+	return file_device_device_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *UploadKeyPackagesReq) GetDeviceID() string {
@@ -3529,7 +3775,7 @@ type UploadKeyPackagesResp struct {
 
 func (x *UploadKeyPackagesResp) Reset() {
 	*x = UploadKeyPackagesResp{}
-	mi := &file_device_device_proto_msgTypes[36]
+	mi := &file_device_device_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3541,7 +3787,7 @@ func (x *UploadKeyPackagesResp) String() string {
 func (*UploadKeyPackagesResp) ProtoMessage() {}
 
 func (x *UploadKeyPackagesResp) ProtoReflect() protoreflect.Message {
-	mi := &file_device_device_proto_msgTypes[36]
+	mi := &file_device_device_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3554,7 +3800,7 @@ func (x *UploadKeyPackagesResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadKeyPackagesResp.ProtoReflect.Descriptor instead.
 func (*UploadKeyPackagesResp) Descriptor() ([]byte, []int) {
-	return file_device_device_proto_rawDescGZIP(), []int{36}
+	return file_device_device_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UploadKeyPackagesResp) GetAccepted() int32 {
@@ -3612,7 +3858,7 @@ type FetchKeyPackageReq struct {
 
 func (x *FetchKeyPackageReq) Reset() {
 	*x = FetchKeyPackageReq{}
-	mi := &file_device_device_proto_msgTypes[37]
+	mi := &file_device_device_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3624,7 +3870,7 @@ func (x *FetchKeyPackageReq) String() string {
 func (*FetchKeyPackageReq) ProtoMessage() {}
 
 func (x *FetchKeyPackageReq) ProtoReflect() protoreflect.Message {
-	mi := &file_device_device_proto_msgTypes[37]
+	mi := &file_device_device_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3637,7 +3883,7 @@ func (x *FetchKeyPackageReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchKeyPackageReq.ProtoReflect.Descriptor instead.
 func (*FetchKeyPackageReq) Descriptor() ([]byte, []int) {
-	return file_device_device_proto_rawDescGZIP(), []int{37}
+	return file_device_device_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *FetchKeyPackageReq) GetUserID() string {
@@ -3747,7 +3993,7 @@ type FetchKeyPackageResp struct {
 
 func (x *FetchKeyPackageResp) Reset() {
 	*x = FetchKeyPackageResp{}
-	mi := &file_device_device_proto_msgTypes[38]
+	mi := &file_device_device_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3759,7 +4005,7 @@ func (x *FetchKeyPackageResp) String() string {
 func (*FetchKeyPackageResp) ProtoMessage() {}
 
 func (x *FetchKeyPackageResp) ProtoReflect() protoreflect.Message {
-	mi := &file_device_device_proto_msgTypes[38]
+	mi := &file_device_device_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3772,7 +4018,7 @@ func (x *FetchKeyPackageResp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchKeyPackageResp.ProtoReflect.Descriptor instead.
 func (*FetchKeyPackageResp) Descriptor() ([]byte, []int) {
-	return file_device_device_proto_rawDescGZIP(), []int{38}
+	return file_device_device_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *FetchKeyPackageResp) GetKeyPackage() *KeyPackage {
@@ -3923,7 +4169,7 @@ const file_device_device_proto_rawDesc = "" +
 	"\ftrustVersion\x18\x04 \x01(\x03R\ftrustVersion\x12C\n" +
 	"\aoutcome\x18\x05 \x01(\x0e2).openim.device.DeviceAuthorizationOutcomeR\aoutcome\x120\n" +
 	"\x13grantsHistoryAccess\x18\x06 \x01(\bR\x13grantsHistoryAccess\x12:\n" +
-	"\x18canAuthorizeOtherDevices\x18\a \x01(\bR\x18canAuthorizeOtherDevices\"\x95\x04\n" +
+	"\x18canAuthorizeOtherDevices\x18\a \x01(\bR\x18canAuthorizeOtherDevices\"\xa9\x06\n" +
 	"\x16DeviceRevocationNotice\x12\x16\n" +
 	"\x06userID\x18\x01 \x01(\tR\x06userID\x12\x1a\n" +
 	"\bdeviceID\x18\x02 \x01(\tR\bdeviceID\x12\x1c\n" +
@@ -3937,7 +4183,14 @@ const file_device_device_proto_rawDesc = "" +
 	"\x13revocationSignature\x18\n" +
 	" \x01(\fR\x13revocationSignature\x12Q\n" +
 	"\x12signatureAlgorithm\x18\v \x01(\x0e2!.openim.device.SignatureAlgorithmR\x12signatureAlgorithm\x124\n" +
-	"\x15signatureInputVersion\x18\f \x01(\tR\x15signatureInputVersion\"\xb5\x01\n" +
+	"\x15signatureInputVersion\x18\f \x01(\tR\x15signatureInputVersion\x12\x1a\n" +
+	"\btenantID\x18\r \x01(\tR\btenantID\x12 \n" +
+	"\voperationID\x18\x0e \x01(\tR\voperationID\x12\x1a\n" +
+	"\bissuedAt\x18\x0f \x01(\x03R\bissuedAt\x12\x1c\n" +
+	"\texpiresAt\x18\x10 \x01(\x03R\texpiresAt\x12:\n" +
+	"\x18expectedDirectoryVersion\x18\x11 \x01(\x03R\x18expectedDirectoryVersion\x124\n" +
+	"\x15authorizingKeyVersion\x18\x12 \x01(\x03R\x15authorizingKeyVersion\x12(\n" +
+	"\x0frevokedDeviceID\x18\x13 \x01(\tR\x0frevokedDeviceID\"\xb5\x01\n" +
 	"\x13DeviceAccountPolicy\x12\x1e\n" +
 	"\n" +
 	"maxDevices\x18\x01 \x01(\x05R\n" +
@@ -4048,9 +4301,10 @@ const file_device_device_proto_rawDesc = "" +
 	"\bissuedAt\x18\n" +
 	" \x01(\x03R\bissuedAt\x12\x1c\n" +
 	"\texpiresAt\x18\v \x01(\x03R\texpiresAt\x120\n" +
-	"\x13authorizingDeviceID\x18\f \x01(\tR\x13authorizingDeviceID\"Q\n" +
+	"\x13authorizingDeviceID\x18\f \x01(\tR\x13authorizingDeviceID\"\x92\x01\n" +
 	"\x10RevokeDeviceResp\x12=\n" +
-	"\x06notice\x18\x01 \x01(\v2%.openim.device.DeviceRevocationNoticeR\x06notice\"B\n" +
+	"\x06notice\x18\x01 \x01(\v2%.openim.device.DeviceRevocationNoticeR\x06notice\x12?\n" +
+	"\anotices\x18\x02 \x03(\v2%.openim.device.DeviceRevocationNoticeR\anotices\"B\n" +
 	"\fGetDeviceReq\x12\x16\n" +
 	"\x06userID\x18\x01 \x01(\tR\x06userID\x12\x1a\n" +
 	"\bdeviceID\x18\x02 \x01(\tR\bdeviceID\"~\n" +
@@ -4078,6 +4332,17 @@ const file_device_device_proto_rawDesc = "" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\"\xe5\x01\n" +
 	"\x17GetDirectoryEntriesResp\x12@\n" +
 	"\aentries\x18\x01 \x03(\v2&.openim.device.PublicKeyDirectoryEntryR\aentries\x12*\n" +
+	"\x10directoryVersion\x18\x02 \x01(\x03R\x10directoryVersion\x12\x18\n" +
+	"\ahasMore\x18\x03 \x01(\bR\ahasMore\x12B\n" +
+	"\n" +
+	"checkpoint\x18\x04 \x01(\v2\".openim.device.DirectoryCheckpointR\n" +
+	"checkpoint\"~\n" +
+	"\x18ListDeviceRevocationsReq\x12\x16\n" +
+	"\x06userID\x18\x01 \x01(\tR\x06userID\x124\n" +
+	"\x15sinceDirectoryVersion\x18\x02 \x01(\x03R\x15sinceDirectoryVersion\x12\x14\n" +
+	"\x05limit\x18\x03 \x01(\x05R\x05limit\"\xe6\x01\n" +
+	"\x19ListDeviceRevocationsResp\x12?\n" +
+	"\anotices\x18\x01 \x03(\v2%.openim.device.DeviceRevocationNoticeR\anotices\x12*\n" +
 	"\x10directoryVersion\x18\x02 \x01(\x03R\x10directoryVersion\x12\x18\n" +
 	"\ahasMore\x18\x03 \x01(\bR\ahasMore\x12B\n" +
 	"\n" +
@@ -4152,7 +4417,8 @@ const file_device_device_proto_rawDesc = "" +
 	"6DEVICE_AUTHORIZATION_OUTCOME_NOT_AUTHORIZED_TO_APPROVE\x10\x05*Z\n" +
 	"\x12SignatureAlgorithm\x12#\n" +
 	"\x1fSIGNATURE_ALGORITHM_UNSPECIFIED\x10\x00\x12\x1f\n" +
-	"\x1bSIGNATURE_ALGORITHM_ED25519\x10\x012\xaa\t\n" +
+	"\x1bSIGNATURE_ALGORITHM_ED25519\x10\x012\x96\n" +
+	"\n" +
 	"\rDeviceService\x12U\n" +
 	"\x0eRegisterDevice\x12 .openim.device.RegisterDeviceReq\x1a!.openim.device.RegisterDeviceResp\x12X\n" +
 	"\x0fAuthorizeDevice\x12!.openim.device.AuthorizeDeviceReq\x1a\".openim.device.AuthorizeDeviceResp\x12O\n" +
@@ -4160,7 +4426,8 @@ const file_device_device_proto_rawDesc = "" +
 	"\tGetDevice\x12\x1b.openim.device.GetDeviceReq\x1a\x1c.openim.device.GetDeviceResp\x12L\n" +
 	"\vListDevices\x12\x1d.openim.device.ListDevicesReq\x1a\x1e.openim.device.ListDevicesResp\x12j\n" +
 	"\x15PublishDirectoryEntry\x12'.openim.device.PublishDirectoryEntryReq\x1a(.openim.device.PublishDirectoryEntryResp\x12d\n" +
-	"\x13GetDirectoryEntries\x12%.openim.device.GetDirectoryEntriesReq\x1a&.openim.device.GetDirectoryEntriesResp\x12^\n" +
+	"\x13GetDirectoryEntries\x12%.openim.device.GetDirectoryEntriesReq\x1a&.openim.device.GetDirectoryEntriesResp\x12j\n" +
+	"\x15ListDeviceRevocations\x12'.openim.device.ListDeviceRevocationsReq\x1a(.openim.device.ListDeviceRevocationsResp\x12^\n" +
 	"\x11UploadKeyPackages\x12#.openim.device.UploadKeyPackagesReq\x1a$.openim.device.UploadKeyPackagesResp\x12X\n" +
 	"\x0fFetchKeyPackage\x12!.openim.device.FetchKeyPackageReq\x1a\".openim.device.FetchKeyPackageResp\x12[\n" +
 	"\x10RotateDeviceKeys\x12\".openim.device.RotateDeviceKeysReq\x1a#.openim.device.RotateDeviceKeysResp\x12O\n" +
@@ -4181,7 +4448,7 @@ func file_device_device_proto_rawDescGZIP() []byte {
 }
 
 var file_device_device_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_device_device_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_device_device_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_device_device_proto_goTypes = []any{
 	(DeviceTrustState)(0),              // 0: openim.device.DeviceTrustState
 	(DevicePlatform)(0),                // 1: openim.device.DevicePlatform
@@ -4224,10 +4491,12 @@ var file_device_device_proto_goTypes = []any{
 	(*PublishDirectoryEntryResp)(nil),  // 38: openim.device.PublishDirectoryEntryResp
 	(*GetDirectoryEntriesReq)(nil),     // 39: openim.device.GetDirectoryEntriesReq
 	(*GetDirectoryEntriesResp)(nil),    // 40: openim.device.GetDirectoryEntriesResp
-	(*UploadKeyPackagesReq)(nil),       // 41: openim.device.UploadKeyPackagesReq
-	(*UploadKeyPackagesResp)(nil),      // 42: openim.device.UploadKeyPackagesResp
-	(*FetchKeyPackageReq)(nil),         // 43: openim.device.FetchKeyPackageReq
-	(*FetchKeyPackageResp)(nil),        // 44: openim.device.FetchKeyPackageResp
+	(*ListDeviceRevocationsReq)(nil),   // 41: openim.device.ListDeviceRevocationsReq
+	(*ListDeviceRevocationsResp)(nil),  // 42: openim.device.ListDeviceRevocationsResp
+	(*UploadKeyPackagesReq)(nil),       // 43: openim.device.UploadKeyPackagesReq
+	(*UploadKeyPackagesResp)(nil),      // 44: openim.device.UploadKeyPackagesResp
+	(*FetchKeyPackageReq)(nil),         // 45: openim.device.FetchKeyPackageReq
+	(*FetchKeyPackageResp)(nil),        // 46: openim.device.FetchKeyPackageResp
 }
 var file_device_device_proto_depIdxs = []int32{
 	1,  // 0: openim.device.DeviceIdentity.platform:type_name -> openim.device.DevicePlatform
@@ -4262,49 +4531,54 @@ var file_device_device_proto_depIdxs = []int32{
 	13, // 29: openim.device.AuthorizeDeviceResp.result:type_name -> openim.device.DeviceAuthorizationResp
 	5,  // 30: openim.device.RevokeDeviceReq.signatureAlgorithm:type_name -> openim.device.SignatureAlgorithm
 	14, // 31: openim.device.RevokeDeviceResp.notice:type_name -> openim.device.DeviceRevocationNotice
-	6,  // 32: openim.device.GetDeviceResp.device:type_name -> openim.device.DeviceIdentity
-	10, // 33: openim.device.GetDeviceResp.trust:type_name -> openim.device.DeviceTrustRecord
-	6,  // 34: openim.device.ListDevicesResp.devices:type_name -> openim.device.DeviceIdentity
-	10, // 35: openim.device.ListDevicesResp.trusts:type_name -> openim.device.DeviceTrustRecord
-	25, // 36: openim.device.ListDevicesResp.checkpoint:type_name -> openim.device.DirectoryCheckpoint
-	7,  // 37: openim.device.PublishDirectoryEntryReq.entry:type_name -> openim.device.PublicKeyDirectoryEntry
-	7,  // 38: openim.device.GetDirectoryEntriesResp.entries:type_name -> openim.device.PublicKeyDirectoryEntry
-	25, // 39: openim.device.GetDirectoryEntriesResp.checkpoint:type_name -> openim.device.DirectoryCheckpoint
-	8,  // 40: openim.device.UploadKeyPackagesReq.keyPackages:type_name -> openim.device.KeyPackage
-	9,  // 41: openim.device.UploadKeyPackagesResp.rejections:type_name -> openim.device.KeyPackageRejection
-	5,  // 42: openim.device.FetchKeyPackageReq.signatureAlgorithm:type_name -> openim.device.SignatureAlgorithm
-	8,  // 43: openim.device.FetchKeyPackageResp.keyPackage:type_name -> openim.device.KeyPackage
-	27, // 44: openim.device.DeviceService.RegisterDevice:input_type -> openim.device.RegisterDeviceReq
-	29, // 45: openim.device.DeviceService.AuthorizeDevice:input_type -> openim.device.AuthorizeDeviceReq
-	31, // 46: openim.device.DeviceService.RevokeDevice:input_type -> openim.device.RevokeDeviceReq
-	33, // 47: openim.device.DeviceService.GetDevice:input_type -> openim.device.GetDeviceReq
-	35, // 48: openim.device.DeviceService.ListDevices:input_type -> openim.device.ListDevicesReq
-	37, // 49: openim.device.DeviceService.PublishDirectoryEntry:input_type -> openim.device.PublishDirectoryEntryReq
-	39, // 50: openim.device.DeviceService.GetDirectoryEntries:input_type -> openim.device.GetDirectoryEntriesReq
-	41, // 51: openim.device.DeviceService.UploadKeyPackages:input_type -> openim.device.UploadKeyPackagesReq
-	43, // 52: openim.device.DeviceService.FetchKeyPackage:input_type -> openim.device.FetchKeyPackageReq
-	23, // 53: openim.device.DeviceService.RotateDeviceKeys:input_type -> openim.device.RotateDeviceKeysReq
-	17, // 54: openim.device.DeviceService.RenameDevice:input_type -> openim.device.RenameDeviceReq
-	19, // 55: openim.device.DeviceService.ListDeviceLoginRecords:input_type -> openim.device.ListDeviceLoginRecordsReq
-	21, // 56: openim.device.DeviceService.GetDevicePolicy:input_type -> openim.device.GetDevicePolicyReq
-	28, // 57: openim.device.DeviceService.RegisterDevice:output_type -> openim.device.RegisterDeviceResp
-	30, // 58: openim.device.DeviceService.AuthorizeDevice:output_type -> openim.device.AuthorizeDeviceResp
-	32, // 59: openim.device.DeviceService.RevokeDevice:output_type -> openim.device.RevokeDeviceResp
-	34, // 60: openim.device.DeviceService.GetDevice:output_type -> openim.device.GetDeviceResp
-	36, // 61: openim.device.DeviceService.ListDevices:output_type -> openim.device.ListDevicesResp
-	38, // 62: openim.device.DeviceService.PublishDirectoryEntry:output_type -> openim.device.PublishDirectoryEntryResp
-	40, // 63: openim.device.DeviceService.GetDirectoryEntries:output_type -> openim.device.GetDirectoryEntriesResp
-	42, // 64: openim.device.DeviceService.UploadKeyPackages:output_type -> openim.device.UploadKeyPackagesResp
-	44, // 65: openim.device.DeviceService.FetchKeyPackage:output_type -> openim.device.FetchKeyPackageResp
-	24, // 66: openim.device.DeviceService.RotateDeviceKeys:output_type -> openim.device.RotateDeviceKeysResp
-	18, // 67: openim.device.DeviceService.RenameDevice:output_type -> openim.device.RenameDeviceResp
-	20, // 68: openim.device.DeviceService.ListDeviceLoginRecords:output_type -> openim.device.ListDeviceLoginRecordsResp
-	22, // 69: openim.device.DeviceService.GetDevicePolicy:output_type -> openim.device.GetDevicePolicyResp
-	57, // [57:70] is the sub-list for method output_type
-	44, // [44:57] is the sub-list for method input_type
-	44, // [44:44] is the sub-list for extension type_name
-	44, // [44:44] is the sub-list for extension extendee
-	0,  // [0:44] is the sub-list for field type_name
+	14, // 32: openim.device.RevokeDeviceResp.notices:type_name -> openim.device.DeviceRevocationNotice
+	6,  // 33: openim.device.GetDeviceResp.device:type_name -> openim.device.DeviceIdentity
+	10, // 34: openim.device.GetDeviceResp.trust:type_name -> openim.device.DeviceTrustRecord
+	6,  // 35: openim.device.ListDevicesResp.devices:type_name -> openim.device.DeviceIdentity
+	10, // 36: openim.device.ListDevicesResp.trusts:type_name -> openim.device.DeviceTrustRecord
+	25, // 37: openim.device.ListDevicesResp.checkpoint:type_name -> openim.device.DirectoryCheckpoint
+	7,  // 38: openim.device.PublishDirectoryEntryReq.entry:type_name -> openim.device.PublicKeyDirectoryEntry
+	7,  // 39: openim.device.GetDirectoryEntriesResp.entries:type_name -> openim.device.PublicKeyDirectoryEntry
+	25, // 40: openim.device.GetDirectoryEntriesResp.checkpoint:type_name -> openim.device.DirectoryCheckpoint
+	14, // 41: openim.device.ListDeviceRevocationsResp.notices:type_name -> openim.device.DeviceRevocationNotice
+	25, // 42: openim.device.ListDeviceRevocationsResp.checkpoint:type_name -> openim.device.DirectoryCheckpoint
+	8,  // 43: openim.device.UploadKeyPackagesReq.keyPackages:type_name -> openim.device.KeyPackage
+	9,  // 44: openim.device.UploadKeyPackagesResp.rejections:type_name -> openim.device.KeyPackageRejection
+	5,  // 45: openim.device.FetchKeyPackageReq.signatureAlgorithm:type_name -> openim.device.SignatureAlgorithm
+	8,  // 46: openim.device.FetchKeyPackageResp.keyPackage:type_name -> openim.device.KeyPackage
+	27, // 47: openim.device.DeviceService.RegisterDevice:input_type -> openim.device.RegisterDeviceReq
+	29, // 48: openim.device.DeviceService.AuthorizeDevice:input_type -> openim.device.AuthorizeDeviceReq
+	31, // 49: openim.device.DeviceService.RevokeDevice:input_type -> openim.device.RevokeDeviceReq
+	33, // 50: openim.device.DeviceService.GetDevice:input_type -> openim.device.GetDeviceReq
+	35, // 51: openim.device.DeviceService.ListDevices:input_type -> openim.device.ListDevicesReq
+	37, // 52: openim.device.DeviceService.PublishDirectoryEntry:input_type -> openim.device.PublishDirectoryEntryReq
+	39, // 53: openim.device.DeviceService.GetDirectoryEntries:input_type -> openim.device.GetDirectoryEntriesReq
+	41, // 54: openim.device.DeviceService.ListDeviceRevocations:input_type -> openim.device.ListDeviceRevocationsReq
+	43, // 55: openim.device.DeviceService.UploadKeyPackages:input_type -> openim.device.UploadKeyPackagesReq
+	45, // 56: openim.device.DeviceService.FetchKeyPackage:input_type -> openim.device.FetchKeyPackageReq
+	23, // 57: openim.device.DeviceService.RotateDeviceKeys:input_type -> openim.device.RotateDeviceKeysReq
+	17, // 58: openim.device.DeviceService.RenameDevice:input_type -> openim.device.RenameDeviceReq
+	19, // 59: openim.device.DeviceService.ListDeviceLoginRecords:input_type -> openim.device.ListDeviceLoginRecordsReq
+	21, // 60: openim.device.DeviceService.GetDevicePolicy:input_type -> openim.device.GetDevicePolicyReq
+	28, // 61: openim.device.DeviceService.RegisterDevice:output_type -> openim.device.RegisterDeviceResp
+	30, // 62: openim.device.DeviceService.AuthorizeDevice:output_type -> openim.device.AuthorizeDeviceResp
+	32, // 63: openim.device.DeviceService.RevokeDevice:output_type -> openim.device.RevokeDeviceResp
+	34, // 64: openim.device.DeviceService.GetDevice:output_type -> openim.device.GetDeviceResp
+	36, // 65: openim.device.DeviceService.ListDevices:output_type -> openim.device.ListDevicesResp
+	38, // 66: openim.device.DeviceService.PublishDirectoryEntry:output_type -> openim.device.PublishDirectoryEntryResp
+	40, // 67: openim.device.DeviceService.GetDirectoryEntries:output_type -> openim.device.GetDirectoryEntriesResp
+	42, // 68: openim.device.DeviceService.ListDeviceRevocations:output_type -> openim.device.ListDeviceRevocationsResp
+	44, // 69: openim.device.DeviceService.UploadKeyPackages:output_type -> openim.device.UploadKeyPackagesResp
+	46, // 70: openim.device.DeviceService.FetchKeyPackage:output_type -> openim.device.FetchKeyPackageResp
+	24, // 71: openim.device.DeviceService.RotateDeviceKeys:output_type -> openim.device.RotateDeviceKeysResp
+	18, // 72: openim.device.DeviceService.RenameDevice:output_type -> openim.device.RenameDeviceResp
+	20, // 73: openim.device.DeviceService.ListDeviceLoginRecords:output_type -> openim.device.ListDeviceLoginRecordsResp
+	22, // 74: openim.device.DeviceService.GetDevicePolicy:output_type -> openim.device.GetDevicePolicyResp
+	61, // [61:75] is the sub-list for method output_type
+	47, // [47:61] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_device_device_proto_init() }
@@ -4318,7 +4592,7 @@ func file_device_device_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_device_device_proto_rawDesc), len(file_device_device_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   39,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
